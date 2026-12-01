@@ -11,6 +11,8 @@ Làm gì:
 5. Lọc trước (chuỗi trong `prefilter_swap_days_chains`, 2026-11-13): đếm ngày có log Swap qua
    Blockscout; pool chắc chắn < 7 ngày giao dịch thì bỏ qua GeckoTerminal. Pool bị loại vẫn
    tính vào trần sàng lọc, nên tập được chọn giống hệt khi không lọc trước, chỉ nhanh hơn.
+   Base (2026-11-18): `logs` = Blockscout cho lọc trước và tuổi token; dRPC (`fallback_logs`) chỉ còn
+   là dự phòng tuổi token khi Blockscout không có bản ghi tạo contract.
 
 Vì sao B vẫn là mẫu ngẫu nhiên: thứ tự đã xáo trước, nên "đủ điều kiện đầu tiên" là bốc
 ngẫu nhiên trong tập token đủ điều kiện. B có thể chứa token đạt tiêu chí A (cột meets_a).
@@ -26,6 +28,8 @@ import csv
 import os
 import random
 import sys
+import threading
+from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -60,6 +64,12 @@ def main() -> int:
     parser.add_argument("--offline", action="store_true")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--no-prefilter", action="store_true", help="Tắt lọc trước bằng log Swap (để đối chiếu)")
+    parser.add_argument("--prefilter-cache-only", action="store_true",
+                        help="Lọc trước chỉ đọc cache; thiếu cache → unknown → vẫn thu OHLCV (2026-11-20: "
+                             "Blockscout Ethereum trả 524 liên tục cho getLogs dải lớn). Mẫu không đổi vì "
+                             "lọc trước chỉ bỏ qua pool chắc chắn < 7 ngày giao dịch.")
+    parser.add_argument("--prefetch-workers", type=int,
+                        help="Số luồng hỏi trước log Swap (ghi đè `prefetch_workers` trong chains.yaml; 0 = tắt)")
     args = parser.parse_args()
     output = args.output or ROOT / f"data/interim/task2/screening/{args.chain}"
     split, chains = load_config("split.yaml"), load_config("chains.yaml")
@@ -74,11 +84,24 @@ def main() -> int:
     gecko_cfg = chains["common"]["ohlcv"]
     gecko = GeckoTerminal(HttpClient(ROOT, "geckoterminal", gecko_cfg["max_requests_per_minute"] / 60,
                                      offline=args.offline, max_requests=100000, secrets=secrets()), gecko_cfg)
-    reader = None
+    reader, age_fallback = None, None
     if args.chain != "solana":
-        logs = chains[args.chain]["logs"]
-        reader = EvmReader(args.chain, HttpClient(ROOT, logs["provider"], logs["max_requests_per_second"],
-                           offline=args.offline, max_requests=100000, secrets=secrets()), chains[args.chain])
+        chain_cfg = chains[args.chain]
+
+        def evm_reader(block: dict, *, offline: bool = False) -> EvmReader:
+            client = HttpClient(ROOT, block.get("client_name", block["provider"]), block["max_requests_per_second"],
+                                offline=args.offline or offline, max_requests=100000, secrets=secrets(),
+                                max_attempts=int(block.get("retry_attempts", 4)))
+            return EvmReader(args.chain, client, chain_cfg, logs_config=block)
+
+        # Tuổi token + lọc trước đọc khối `logs` (Base từ 2026-11-18: Blockscout, khoá nhịp riêng `client_name`).
+        reader = evm_reader(chain_cfg["logs"])
+        if "fallback_logs" in chain_cfg:
+            # Base: dRPC chỉ dùng khi Blockscout không có bản ghi tạo contract (eth_getCode như cách cũ).
+            age_fallback = evm_reader(chain_cfg["fallback_logs"])
+    # Reader riêng cho lọc trước: chỉ đọc cache khi có `--prefilter-cache-only`.
+    prefilter_reader = evm_reader(chains[args.chain]["logs"], offline=True) \
+        if reader is not None and args.prefilter_cache_only else reader
 
     source = ROOT / f"data/interim/task2/candidates/{args.chain}/pool_candidates.csv"
     candidates = list(csv.DictReader(source.open(encoding="utf-8")))
@@ -107,7 +130,12 @@ def main() -> int:
             "selected": {g: {s: len(v) for s, v in sets.items()} for g, sets in selected.items()},
             "stop_reason": stop_reason, "gecko": gecko.client.stats(),
             "prefilter": {"enabled": use_prefilter, **prefilter_counts},
-            "evm": reader.client.stats() if reader else None, "candidates_total": len(candidates),
+            "evm": reader.client.stats() if reader else None,
+            "evm_age_fallback": age_fallback.client.stats() if age_fallback else None,
+            "evm_prefetch": {"workers": workers,
+                             "network_requests": sum(r.client.network_requests for r in list(warm_readers)),
+                             "cache_hits": sum(r.client.cache_hits for r in list(warm_readers))},
+            "candidates_total": len(candidates),
             "research_sample": "selection_pending_student_review"})
 
     def report_progress() -> None:
@@ -118,13 +146,86 @@ def main() -> int:
             print(f"{args.chain}: đã xét {ohlcv_pools}/{budget} pool (trần), dòng {len(screened)}, "
                   f"B={sel['B']}, A={sel['A']}{extra}", flush=True)
 
-    # Ethereum: hỏi tuổi token theo lô (đúng thứ tự xáo) để tiết kiệm credit; không đổi kết quả từng token.
-    batch_size = int(chains[args.chain]["logs"].get("creation_batch_size", 1)) if reader is not None else 1
+    # Reader Blockscout: hỏi tuổi token theo lô (đúng thứ tự xáo) để tiết kiệm credit; không đổi kết quả từng token.
+    batch_size = int(reader.logs.get("creation_batch_size", 1)) if reader is not None and not reader.uses_rpc else 1
     token_order = list(dict.fromkeys(p["token_address"] for p in candidates)) if batch_size > 1 else []
     token_index = {t: i for i, t in enumerate(token_order)}
     prefetched: set[str] = set()
 
+    # Hỏi trước log Swap song song (2026-11-18). Luồng phụ CHỈ làm ấm cache HTTP: vòng chính vẫn tự gọi
+    # count_swap_days theo đúng thứ tự xáo và quyết định y như chạy tuần tự (phản hồi thành công được
+    # cache theo request; lỗi không cache nên vòng chính tự thử lại). Mỗi luồng có HttpClient riêng
+    # (requests.Session không an toàn đa luồng); nhịp gọi vẫn chung khoá file của provider.
+    workers = args.prefetch_workers
+    if workers is None and reader is not None:
+        workers = int(reader.logs.get("prefetch_workers", 0))
+    workers = workers or 0
+    executor = ThreadPoolExecutor(max_workers=workers) if use_prefilter and workers > 0 and not args.offline else None
+    lookahead = 8 * workers  # 2026-11-18: 4× để luồng phụ ngồi chờ vòng chính
+    local = threading.local()
+    warm_readers: list[EvmReader] = []
+    warm_lock = threading.Lock()
+    submitted_tokens: set[str] = set()
+    next_submit = 0
+    next_age_batch = 0  # chỉ số (trong token_order) của lô tuổi token kế tiếp cần làm ấm
+
+    def warm_reader() -> EvmReader:
+        if not hasattr(local, "reader"):
+            local.reader = evm_reader(chains[args.chain]["logs"])
+            with warm_lock:
+                warm_readers.append(local.reader)
+        return local.reader
+
+    age_jobs: dict[int, Future] = {}
+
+    def warm(pool: dict) -> None:
+        try:
+            reader_ = warm_reader()
+            creation_ = date.fromisoformat(pool["creation_day"])
+            if batch_size > 1:
+                # Chờ lô tuổi token của pool này (đã nộp TRƯỚC job này, hàng đợi FIFO ⇒ đã có luồng
+                # nhận, không thể kẹt) rồi đọc lại từ cache để có kết quả trong bộ nhớ của luồng này.
+                start = token_index[pool["token_address"]] // batch_size * batch_size
+                age_jobs[start].result()
+                reader_.prefetch_contract_creations(token_order[start: start + batch_size])
+            is_new, _ = token_is_new(reader_, pool["token_address"], creation_,
+                                     int(settings["new_token_max_age_days"]))
+            if is_new is False:
+                # Token cũ: vòng chính bỏ qua trước bước lọc trước. Pool token cũ (USDC, WETH...) có
+                # hàng nghìn swap/ngày, đếm thì tốn tới 50 lần gọi (đo 18/11: Ethereum ~8 lần gọi/pool).
+                return
+            count_swap_days(reader_, pool, chains[args.chain], creation_,
+                            last_cutoff, int(split["min_history_days"]))
+        except Exception:  # noqa: BLE001 — chỉ làm ấm cache; vòng chính tự xử lý lỗi
+            pass
+
+    def warm_age(start: int) -> None:
+        # Cùng lô với vòng chính: token đi theo thứ tự xuất hiện đầu tiên nên lô luôn bắt đầu ở bội số
+        # của batch_size ⇒ cùng tham số request ⇒ vòng chính đọc cache (đo 18/11: đây là nút thắt chính).
+        try:
+            warm_reader().prefetch_contract_creations(token_order[start: start + batch_size])
+        except Exception:  # noqa: BLE001
+            pass
+
+    def submit_ahead(current: int) -> None:
+        nonlocal next_submit, next_age_batch
+        limit = min(len(candidates), current + 1 + lookahead)
+        while next_submit < limit:
+            ahead = candidates[next_submit]
+            next_submit += 1
+            if ahead["token_address"] in submitted_tokens or ahead["token_address"] in seen_tokens:
+                continue  # vòng chính chỉ xét pool đầu tiên của mỗi token
+            submitted_tokens.add(ahead["token_address"])
+            if batch_size > 1:
+                start = token_index[ahead["token_address"]] // batch_size * batch_size
+                while next_age_batch <= start:
+                    age_jobs[next_age_batch] = executor.submit(warm_age, next_age_batch)
+                    next_age_batch += batch_size
+            executor.submit(warm, ahead)
+
     for order, pool in enumerate(candidates):
+        if executor is not None:
+            submit_ahead(order)
         if full("A") and full("B"):
             stop_reason = "quotas_filled"
             break
@@ -144,7 +245,8 @@ def main() -> int:
                     batch = token_order[token_index[token]: token_index[token] + batch_size]
                     reader.prefetch_contract_creations(batch)
                     prefetched.update(batch)
-                is_new, evidence = token_is_new(reader, token, creation, int(settings["new_token_max_age_days"]))
+                is_new, evidence = token_is_new(reader, token, creation, int(settings["new_token_max_age_days"]),
+                                                fallback=age_fallback)
             except CollectionError as exc:
                 # Lỗi nguồn (hết credit, mất mạng) thì DỪNG, không bỏ qua token: bỏ qua sẽ làm đổi mẫu
                 # theo cách không tái tạo được. Lỗi không được cache, nên chạy lại là tiếp tục đúng chỗ.
@@ -160,7 +262,7 @@ def main() -> int:
             row["token_new"] = "pumpfun_mint"
         ohlcv_pools += 1  # trần tính cả pool bị lọc trước loại, để kết quả không đổi so với khi không lọc
         if use_prefilter:
-            check = count_swap_days(reader, pool, chains[args.chain], creation, last_cutoff,
+            check = count_swap_days(prefilter_reader, pool, chains[args.chain], creation, last_cutoff,
                                     int(split["min_history_days"]))
             prefilter_counts[check.status] += 1
             row.update(prefilter=check.status, prefilter_swap_days=check.swap_days, prefilter_reason=check.reason)
@@ -192,6 +294,8 @@ def main() -> int:
                 selected[row["selected_group"]][result.split].append(token)
         screened.append(row)
         report_progress()
+    if executor is not None:
+        executor.shutdown(wait=True, cancel_futures=True)
     flush()
     print(f"{args.chain}: xong ({stop_reason}). Xem {output / 'progress.json'}", flush=True)
     return 0

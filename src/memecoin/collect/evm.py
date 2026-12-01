@@ -39,21 +39,40 @@ def log_matches_filter(log: dict[str, Any], address: str | list[str], topics: li
     return True
 
 
+# Nhà cung cấp nói JSON-RPC chuẩn (eth_getLogs...). Còn lại là API kiểu Etherscan của Blockscout.
+RPC_PROVIDERS = {"drpc"}
+
+
+def reader_uses_rpc(reader: Any) -> bool:
+    """Reader đọc qua JSON-RPC hay Blockscout; reader giả trong test không có thuộc tính thì suy theo chuỗi."""
+    return bool(getattr(reader, "uses_rpc", getattr(reader, "chain", "") == "base"))
+
+
 class EvmReader:
-    def __init__(self, chain: str, client: HttpClient, config: dict[str, Any]) -> None:
+    def __init__(self, chain: str, client: HttpClient, config: dict[str, Any],
+                 *, logs_config: dict[str, Any] | None = None) -> None:
+        """`logs_config` mặc định là `config["logs"]`; Base có thêm `fallback_logs` (dRPC) từ 2026-11-18."""
         self.chain, self.client, self.config = chain, client, config
-        self.logs = config["logs"]
+        self.logs = logs_config or config["logs"]
         key = os.environ.get(self.logs["key_env"], "")
         if not key and not client.offline:
             raise CollectionError(f"Thiếu {self.logs['key_env']} trong .env.")
         key = key or "<redacted>"  # Cho phép replay offline khi không mang theo .env.
         self.key = key
         self.url = self.logs["base_url"]
-        if chain == "base":
+        if self.uses_rpc:
             self.url += "/" + key
 
+    @property
+    def uses_rpc(self) -> bool:
+        """True: JSON-RPC (dRPC). False: Blockscout. Reader dựng tay thiếu `logs` thì giữ quy tắc cũ theo chuỗi."""
+        logs = getattr(self, "logs", None)
+        if isinstance(logs, dict) and "provider" in logs:
+            return logs["provider"] in RPC_PROVIDERS
+        return self.chain == "base"
+
     def call(self, method: str, params: list[Any]) -> Response:
-        if self.chain == "base":
+        if self.uses_rpc:
             return self.client.rpc(self.url, method, params)
         if method == "eth_getTransactionByHash":
             response = self.client.request("GET", self.url, params={"module": "transaction", "action": "gettxinfo",
@@ -74,7 +93,7 @@ class EvmReader:
 
     def block_at(self, timestamp: int) -> int:
         """Block cuối có thời gian <= timestamp; dùng cho biên trái/phải cửa sổ."""
-        if self.chain == "ethereum":
+        if not self.uses_rpc:
             response = self.client.request("GET", self.url,
                 params={"module": "block", "action": "getblocknobytime", "timestamp": timestamp,
                         "closest": "before", "apikey": self.key})
@@ -96,9 +115,12 @@ class EvmReader:
         return low
 
     def contract_creation_time(self, address: str) -> tuple[int | None, dict[str, Any]]:
-        """Thời điểm tạo contract (Unix). Ethereum: Blockscout getcontractcreation (kèm creator)."""
-        if self.chain != "ethereum":
-            raise ValueError("Chỉ Ethereum có getcontractcreation miễn phí; Base dùng code_exists_at.")
+        """Thời điểm tạo contract (Unix) qua Blockscout getcontractcreation (kèm creator).
+
+        Ethereum từ 2026-11-12; Base từ 2026-11-18 (key Blockscout gói Builder). Reader dRPC dùng code_exists_at.
+        """
+        if self.uses_rpc:
+            raise ValueError("getcontractcreation chỉ có ở Blockscout; reader JSON-RPC dùng code_exists_at.")
         fetched = getattr(self, "_creations", {})
         if address.lower() not in fetched:
             fetched = self.prefetch_contract_creations([address])
@@ -110,8 +132,8 @@ class EvmReader:
         Thử thật 2026-11-13: 5 và 10 địa chỉ/lần đều trả đủ. Kết quả giữ trong bộ nhớ để
         `contract_creation_time` dùng lại; địa chỉ không có bản ghi nhận (None, ...).
         """
-        if self.chain != "ethereum":
-            raise ValueError("Chỉ Ethereum có getcontractcreation miễn phí; Base dùng code_exists_at.")
+        if self.uses_rpc:
+            raise ValueError("getcontractcreation chỉ có ở Blockscout; reader JSON-RPC dùng code_exists_at.")
         wanted = [a.lower() for a in addresses]
         response = self.client.request("GET", self.url, params={"module": "contract",
             "action": "getcontractcreation", "contractaddresses": ",".join(wanted), "apikey": self.key})
@@ -135,7 +157,7 @@ class EvmReader:
         return code not in ("0x", "0x0", ""), response.raw_ref
 
     def get_logs(self, start: int, end: int, address: str | list[str], topics: list[Any]) -> tuple[list[dict[str, Any]], Response]:
-        if self.chain == "base":
+        if self.uses_rpc:
             response = self.call("eth_getLogs", [{"fromBlock": hex(start), "toBlock": hex(end),
                                                  "address": address, "topics": topics}])
             result = response.data["result"]
@@ -187,7 +209,7 @@ class EvmReader:
             # Dải đọc từ cache không ăn ngân sách mới, nên chạy lại sẽ tiến xa hơn.
             if requests_before is None or client.network_requests > requests_before:
                 new_chunks += 1
-            if self.chain == "ethereum" and len(logs) >= self.logs["max_rows_per_request"]:
+            if not self.uses_rpc and len(logs) >= self.logs["max_rows_per_request"]:
                 if left == right:
                     error = "Một block chạm trần log; chưa chứng minh đầy đủ, cần nguồn dự phòng."
                     break

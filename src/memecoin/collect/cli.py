@@ -8,6 +8,7 @@ import json
 import os
 from datetime import date, datetime, timezone
 from pathlib import Path
+import zlib
 from typing import Any
 
 import duckdb
@@ -17,6 +18,7 @@ from .common import ROOT, iso_time, load_config, midnight, utc_now, write_csv, w
 from .evm import EvmReader, collect_factory_logs
 from .http import CollectionError, HttpClient
 from .ohlcv import FIELDS, GeckoTerminal
+from .raw_store import read_raw
 from .solana import HeliusReader, migration_candidates
 from .swaps import FIELDS as SWAP_FIELDS, decode_logs
 from .window import (FIELDS as WINDOW_FIELDS, aggregate, creation_strata, discover_evm_day,
@@ -36,9 +38,23 @@ def gecko_for(args: argparse.Namespace, config: dict[str, Any]) -> GeckoTerminal
     return GeckoTerminal(client_for("geckoterminal", settings["max_requests_per_minute"] / 60, args), settings)
 
 
-def evm_for(args: argparse.Namespace, config: dict[str, Any]) -> EvmReader:
-    settings = config[args.chain]["logs"]
-    return EvmReader(args.chain, client_for(settings["provider"], settings["max_requests_per_second"], args), config[args.chain])
+def log_block(args: argparse.Namespace, config: dict[str, Any], *, discovery: bool = False) -> str:
+    """Tên khối cấu hình log của chuỗi: `--log-source` nếu có; discovery mặc định `discovery_logs`.
+
+    Base (2026-11-18): `logs` = Blockscout (chính), `fallback_logs` = dRPC. Danh sách ứng viên Base đã dựng
+    bằng dRPC, nên discovery đọc `discovery_logs: fallback_logs` để replay offline gửi đúng request cũ.
+    """
+    chain_cfg = config[args.chain]
+    name = getattr(args, "log_source", None) or (chain_cfg.get("discovery_logs", "logs") if discovery else "logs")
+    if not isinstance(chain_cfg.get(name), dict):
+        raise ValueError(f"Chuỗi {args.chain} không có khối log {name!r} trong chains.yaml.")
+    return name
+
+
+def evm_for(args: argparse.Namespace, config: dict[str, Any], *, discovery: bool = False) -> EvmReader:
+    settings = config[args.chain][log_block(args, config, discovery=discovery)]
+    client = client_for(settings.get("client_name", settings["provider"]), settings["max_requests_per_second"], args)
+    return EvmReader(args.chain, client, config[args.chain], logs_config=settings)
 
 
 def helius_for(args: argparse.Namespace, config: dict[str, Any]) -> HeliusReader:
@@ -148,7 +164,7 @@ def discover(args: argparse.Namespace, config: dict[str, Any]) -> int:
                       limitation="Chỉ token tốt nghiệp pump.fun; chưa chọn mẫu A/B/C hoặc pool lớn nhất tại cutoff.")
         save_report(args.output, report, [helius.client])
         return 0 if report["complete"] else 2
-    evm = evm_for(args, config)
+    evm = evm_for(args, config, discovery=True)
     if (args.from_block is None) != (args.to_block is None):
         raise ValueError("Phải truyền cả from-block và to-block hoặc không truyền cả hai.")
     left = args.from_block if args.from_block is not None else evm.block_at(midnight(args.start) - 1) + 1
@@ -184,7 +200,7 @@ def discover_window(args: argparse.Namespace, config: dict[str, Any]) -> int:
     if args.chain == "solana":
         reader: Any = helius_for(args, config)
     else:
-        reader = evm_for(args, config)
+        reader = evm_for(args, config, discovery=True)
         factories = config[args.chain]["factories"]
     planned_days = sorted(d for days in plan.values() for d in days)
     run_days = planned_days
@@ -281,8 +297,11 @@ def verify(args: argparse.Namespace, config: dict[str, Any]) -> int:
         if "sha256" not in meta or "raw_ref" not in meta:
             continue  # File pilot cũ có định dạng khác, không tự coi là đã kiểm tra.
         checked += 1
-        raw_path = ROOT / meta["raw_ref"]
-        if not raw_path.exists() or hashlib.sha256(raw_path.read_bytes()).hexdigest() != meta["sha256"]:
+        try:  # body còn nguyên hoặc đã nén .gz đều kiểm trên nội dung gốc
+            ok = hashlib.sha256(read_raw(ROOT, meta["raw_ref"])).hexdigest() == meta["sha256"]
+        except (OSError, EOFError, zlib.error):
+            ok = False
+        if not ok:
             failures.append(str(path.relative_to(ROOT)))
     if not checked:
         failures.append("Không tìm thấy raw có metadata SHA-256 mới.")
@@ -316,6 +335,10 @@ def parser() -> argparse.ArgumentParser:
             command.add_argument("--start", default=str(load_config("split.yaml")["data_start"]))
             command.add_argument("--end", required=True, help="Ngày UTC kết thúc, không bao gồm ngày này")
             command.add_argument("--max-pages", type=int, default=20)
+        if name in {"discover", "discover-window", "logs", "decode-evm"}:
+            # Base: "logs" = Blockscout, "fallback_logs" = dRPC (replay dữ liệu thu bằng dRPC trước 2026-11-18).
+            command.add_argument("--log-source", choices=["logs", "fallback_logs"],
+                                 help="Khối log trong chains.yaml; mặc định logs (discovery: discovery_logs)")
         if name in {"discover", "logs"}:
             command.add_argument("--chain", choices=["ethereum", "base", "solana"] if name == "discover" else ["ethereum", "base"], required=True)
             command.add_argument("--from-block", type=int)

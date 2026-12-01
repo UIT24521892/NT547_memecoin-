@@ -43,7 +43,9 @@ def main() -> int:
                             "--token0", "0x6982508145454ce325ddbe47a25d4ec3d2311933", "--meme",
                             "0x6982508145454ce325ddbe47a25d4ec3d2311933", "--protocol", "v2",
                             "--token-decimals", "18", "--quote-decimals", "18"]),
-        ("base_swaps", ["decode-evm", "--chain", "base", "--input", str(BASE / "base_swap_logs/logs.json"),
+        # Swap Base 12/11 thu bằng dRPC; từ 2026-11-18 nguồn chính là Blockscout nên replay chỉ rõ dRPC.
+        ("base_swaps", ["decode-evm", "--chain", "base", "--log-source", "fallback_logs",
+                        "--input", str(BASE / "base_swap_logs/logs.json"),
                         "--token0", "0x4200000000000000000000000000000000000006", "--meme",
                         "0x532f27101965dd16442e59d40670faf5ebb142e4", "--protocol", "v3",
                         "--token-decimals", "18", "--quote-decimals", "18"]),

@@ -68,6 +68,32 @@ Pool V4 dùng PoolId (32 byte) làm `pool_address`; GeckoTerminal tra được b
 
 **Pilot phễu (30 pool/chuỗi, 1 ngày train, `data/interim/task2/pilot_funnel/`):** có cutoff Ethereum 3/30, Base 0/30, Solana 26/30; đạt A: Ethereum 0/3, Solana 1/23. Danh sách EVM phần lớn là pool không giao dịch; danh sách Solana đã qua ngưỡng tốt nghiệp nên đủ điều kiện nhiều hơn hẳn. Đây là khác biệt về cách định nghĩa tổng thể giữa các chuỗi, phải ghi khi so sánh chéo chuỗi.
 
+### 4.2 Nhóm C: token tham chiếu "hợp lệ" (task 2, 2026-11-19)
+
+**Mục đích.** C chỉ để đo false positive (RQ4) và báo cáo riêng; **không** train, **không** vào chỉ số chính (PLAN Mục 4.1). Mỗi chuỗi 20 token, mỗi token 1 pool chính. Script: `scripts/select_group_c.py`; logic: `src/memecoin/model/group_c.py`; ngưỡng: `configs/split.yaml` mục `group_c`. Đầu ra: `data/interim/task2/screening/group_c/` (`selected_c.csv`, `screened_c.csv`, `ohlcv_day.csv`, `progress.json`).
+
+**Tiêu chí (TẤT CẢ là đề xuất 2026-11-19, không lấy từ paper, PLAN chưa định lượng nhóm C):**
+
+| Tiêu chí | Ngưỡng | Lý do |
+|---|---|---|
+| Là meme token | Thuộc danh mục `ethereum-meme-coins` / `base-meme-coins` / `solana-meme-coins` của CoinGecko (API không key, kiểm tra 2026-11-19) | Nguồn danh mục công khai, có địa chỉ hợp đồng theo chuỗi (`coins/list?include_platform=true`) |
+| Vốn hoá hiện tại | ≥ $1.000.000 | "Được thị trường công nhận". Ngưỡng ban đầu $5M làm Base chỉ còn 6 ứng viên (Base có 19 token ≥ $1M, 54 ≥ $200k, đo 2026-11-19) nên hạ xuống trước khi chọn; chỉ nhìn phân bố vốn hoá |
+| Lịch sử dài | Pool chính tạo ≤ `data_start` (2026-05-26 = T0 − 14 ngày) | Token tồn tại trước cửa sổ dữ liệu |
+| Nến liên tục | Nến ngày GeckoTerminal phủ ≥ 95% số ngày từ `data_start` tới cutoff | Có dữ liệu quanh cutoff |
+| Còn hoạt động | Volume TB 7 ngày kết thúc ở cutoff ≥ $5.000 | Cao hơn ngưỡng $1.000 của A/B vì C là token lâu đời; chỉ dùng nến ≤ cutoff |
+| Thanh khoản | `reserve_in_usd` của pool ≥ $50.000 | Loại pool bỏ hoang |
+| Không trùng A/B | Token không nằm trong `selected.csv` của cùng chuỗi | Đọc tại thời điểm chạy |
+
+**Gán cutoff (PLAN Mục 5.3).** Với mỗi ứng viên (đã xáo bằng `seed`), chọn tập ngẫu nhiên có trọng số theo số ca còn thiếu (quota 9/5/6 chia theo số ngày cutoff), rồi một ngày ngẫu nhiên đều trong tập; không bao giờ rơi vào khoảng đệm. Kiểm tra hoạt động/độ phủ chỉ dùng nến ≤ cutoff. Ứng viên bị loại không được thử lại cutoff khác.
+
+**Pool chính.** Không dựng được thanh khoản tại cutoff bằng nguồn miễn phí, nên xấp xỉ: trong số pool GeckoTerminal của token (`/tokens/{addr}/pools`) tạo ≤ `data_start`, lấy pool có thanh khoản HIỆN TẠI lớn nhất. Pool đó có thể không phải pool lớn nhất tại cutoff.
+
+**Hạn chế đã biết.**
+- Danh sách chọn theo trạng thái hiện tại (vốn hoá, thanh khoản hiện tại): survivorship, token đã chết hoặc đã rug không có mặt. Chấp nhận được vì C chỉ đo false positive, nhưng C KHÔNG đại diện cho "token hợp lệ" nói chung và không dùng để suy ra tỷ lệ nền.
+- "Niêm yết CEX lớn" **chưa kiểm chứng** (CoinGecko không cho cờ CEX gọn trong bản không key); dùng vốn hoá làm đại diện. Không được gọi C là "đã được kiểm chứng hợp lệ", chỉ là "tham chiếu lâu đời, vốn hoá ≥ $1M".
+- Danh mục meme của CoinGecko có token không phải meme cổ điển (MEMORY 2026-10-16).
+- Số token đạt có thể < 20 ở một số chuỗi; báo số thật, không nới tiêu chí (xem `progress.json`).
+
 ## 5. Quy tắc thời điểm (as-of)
 
 - Feature của một token chỉ dùng bản ghi có thời gian ≤ cutoff; nhãn chỉ dùng (cutoff, cutoff + 30 ngày].

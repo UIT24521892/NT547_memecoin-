@@ -154,10 +154,10 @@ uv pip install --python .venv/bin/python -r requirements.txt
 .venv/bin/python -m pytest -q          # phải qua hết
 ```
 
-Giải nén gói dữ liệu nhận từ thành viên 1 **ở thư mục gốc repo**, rồi kiểm tra mã băm (so với file `.sha256` đi kèm):
+Giải nén gói dữ liệu nhận từ thành viên 1 **ở thư mục gốc repo**, rồi kiểm tra mã băm bằng file `.tar.gz.sha256` đi kèm:
 
 ```bash
-shasum -a 256 solana_handoff_2026-11-13.tar.gz
+shasum -a 256 -c solana_handoff_2026-11-13.tar.gz.sha256   # phải in "OK"
 tar -xzf solana_handoff_2026-11-13.tar.gz   # tạo data/... và MEMORY.md
 ```
 
@@ -188,3 +188,67 @@ Thành viên 1 giải nén **không ghi đè** (`tar -xzkf`) vì file raw có t�
 Mở Claude Code ở thư mục gốc repo (`CLAUDE.md`, `AGENTS.md`, `docs/PLAN.md` tự nạp; `MEMORY.md` có sau khi giải nén gói). Lệnh mẫu:
 
 > Đọc docs/COLLECTOR_RUNBOOK.md Mục 7. Kiểm tra mã băm gói, giải nén, chạy pytest, rồi chạy sàng lọc Solana nền theo đúng lệnh. Theo dõi đến khi xong; báo tiến độ B/A. Không sửa code, configs hay tham số; không chạy chuỗi khác; gặp lỗi thì dừng và báo. Cuối cùng nén kết quả theo mục "Trả kết quả về" và ghi một mục ngắn vào docs/LOG.md.
+
+## OHLCV mẫu: đợt 1 và đợt 2
+
+Mục đích: GeckoTerminal free chỉ giữ 180 ngày, nên nến GIỜ của mẫu A/B(/C) phải thu sớm (cần cho pump & dump hourly và feature). Script `scripts/collect_sample_ohlcv.py` đọc `data/interim/task2/screening/{solana,ethereum,base}/selected.csv` và `group_c/selected_c.csv` (nếu có), thu pool chính của từng token, dùng chung cache và khoá tốc độ `geckoterminal` (10 lần/phút) với `screen_sample.py`. Nến thiếu giữ thiếu, không điền volume 0. Thứ tự: cutoff sớm nhất trước (chỉ dựa vào cutoff).
+
+**Đợt 1 (làm từ 2026-11-19):** nến giờ từ (cutoff − 14 ngày) tới 2026-11-19 (không gồm).
+
+```bash
+nohup .venv/bin/python scripts/collect_sample_ohlcv.py --round 1 >> data/interim/ohlcv_sample_round1.log 2>&1 &
+```
+
+Chạy lại cùng lệnh để tiếp tục hoặc bổ sung token mới (Ethereum còn sàng lọc, nhóm C): việc đã có file `.meta.json` trong `data/interim/ohlcv_sample/round1/parts/` bị bỏ qua. Đầu ra: `round1/ohlcv.csv|parquet` (schema `ohlcv` + cột `currency, source, collected_at, raw_ref, round, group, split, cutoff`) và `round1/coverage.json` (mỗi chuỗi nến một báo cáo: số nến, khoảng thiếu, `stop_reason`, `clipped_by_free_window`). Raw nằm ở `data/raw/<ngày>/geckoterminal/`.
+
+**Đợt 2 (CHỈ chạy từ 2026-11-23):** nến giờ từ 2026-11-19 và nến ngày từ 2026-11-12 tới 2026-11-23 (không gồm), để có dữ liệu nhãn tới 2026-11-22. Ghi THÊM vào `round2/`, không sửa `round1/`.
+
+```bash
+.venv/bin/python scripts/collect_sample_ohlcv.py --round 2 --dry-run     # xem kế hoạch (an toàn, không gọi mạng)
+nohup .venv/bin/python scripts/collect_sample_ohlcv.py --round 2 >> data/interim/ohlcv_sample_round2.log 2>&1 &
+.venv/bin/python scripts/collect_sample_ohlcv.py --merge                 # gộp: nến trùng giữ bản đợt 1
+```
+
+Các cờ: `--chain`, `--limit-per-chain N` (chạy thử), `--offline` (chỉ cache), `--max-seconds N` (dừng an toàn), `--end YYYY-MM-DD`. Một việc dừng vì `page_limit`/lỗi không được ghi meta nên lần sau thu lại (trang đã thu nằm trong cache).
+
+
+## Swap EVM (Ethereum + Base), 2026-11-19
+
+**Làm gì, vì sao:** lấy từng swap (ai mua/bán, bao nhiêu) của pool đã chọn để sau này tính wash trading (cần địa chỉ trader). Mã: `src/memecoin/collect/swaps.py` (giải mã), `evm_swaps.py` (điều phối), `scripts/collect_evm_swaps.py`, `scripts/check_evm_swaps.py`. Chưa đổi tham số PLAN.
+
+| Khái niệm | Như trẻ 5 tuổi | Định nghĩa | Ví dụ đời thường |
+|---|---|---|---|
+| Swap log | Biên lai mỗi lần đổi hai đồng tiền trong quầy đổi | Event `Swap` do pool/PoolManager phát; V2/Aerodrome: amountIn/Out; V3: delta có dấu; V4: delta theo góc nhìn người gọi | Biên lai quầy đổi tiền |
+| `trader` = `tx.from` | Người bấm nút gửi giao dịch | Địa chỉ ký giao dịch (từ `gettxinfo`); router/bot/aggregator có thể khác người dùng cuối, nên giữ thêm `swap_sender`, `swap_recipient` | Người đứng tên đơn hàng chưa chắc là người nhận hàng |
+
+**Giao thức hỗ trợ:** Uniswap V2, V3, V4 (log của PoolManager lọc theo `poolId` ở topic1; `pool_address` trong mẫu chính là PoolId 32 byte), Aerodrome classic (topic Swap riêng, bố cục data như V2). Chiều mua/bán theo token meme: pool mất meme = `buy`. Quy ước dấu V4 (âm = người gọi trả) đã đối chiếu thật với log Transfer, xem `validation/evm_swap_check.csv`.
+
+**Dải thời gian:** 7 ngày UTC kết thúc ở ngày cutoff (gồm cả ngày cutoff; chỉ dữ liệu ≤ hết ngày cutoff). Thêm ngày bị gắn cờ sau này: `--extra-ranges file.csv` (cột `pool_address,start,end`, ngày UTC gồm hai đầu), các dải được gộp. Trần `--cap` 10.000 swap/token (giữ 10.000 swap ĐẦU theo thời gian); vượt thì `swaps_partial=True`, ghi ở `pools.csv` và cột `swaps_partial`. `amount_usd` để trống (`usd_method` trống): chưa có nguồn giá và không gọi GeckoTerminal; hàm `attach_usd` gán theo nến giờ có sẵn (xấp xỉ) khi cần.
+
+**Chạy:**
+
+```bash
+.venv/bin/python scripts/collect_evm_swaps.py --chain base --limit-tokens 2            # thử nhỏ (tuần tự)
+.venv/bin/python scripts/collect_evm_swaps.py --chain base --count-only                 # chỉ đếm swap/pool, không gọi gettxinfo
+nohup caffeinate -i .venv/bin/python -u scripts/collect_evm_swaps.py --chain base --max-requests 100000 > data/interim/evm_swaps/base_full_run_2026-11-19.log 2>&1 &
+.venv/bin/python scripts/collect_evm_swaps.py --chain base --offline                    # dựng lại từ cache
+.venv/bin/python scripts/check_evm_swaps.py --chains base,ethereum --per-protocol 8 --aerodrome-probe   # -> validation/evm_swap_check.csv
+```
+
+Cờ khác: `--protocols v2,v3,v4,aerodrome`, `--pool <địa chỉ>` (lặp lại), `--days`, `--force`, `--read-timeout`, `--max-attempts`, `--chunk-blocks`. Chạy lại cùng lệnh thì tiếp tục: pool đã xong (file `pools/<pool>.json` cùng dải ngày và cap) bị bỏ qua, pool dở đọc lại từ cache HTTP. Lỗi mạng/hết ngân sách làm DỪNG pool đó (không bị ghi thành "log hỏng"); `unresolved` chỉ gồm log không phải swap hợp lệ (flash swap, thiếu trường…). Đầu ra: `data/interim/evm_swaps/<chain>/{swaps.csv,pools.csv,counts.csv,report.json,pools/}`; raw ở `data/raw/<ngày>/blockscout*/`.
+
+**Ethereum: bắt buộc cắt dải block.** getLogs 7 ngày (~50.000 block) cho địa chỉ pool V2/V3 trả HTTP 524/timeout (đo 2026-11-19, lúc `screen_sample.py --chain ethereum` còn chạy); đoạn ≤ 3.600 block trả trong ~0,3–1 giây. Mặc định Ethereum cắt 3.600 block, Base không cắt (một dải 300.000 block vẫn ổn).
+
+**Đối chiếu độc lập:** mỗi swap được so với log Transfer ERC-20 trong CÙNG giao dịch (`gettxinfo`): lượng meme/quote vào-ra khỏi pool (hoặc PoolManager) phải khớp tuyệt đối. Là loại sự kiện khác với Swap, nhưng cùng nhà cung cấp, nên file có cột `manual_result`, `manual_note` để sinh viên kiểm tay trên explorer. Hạn chế đã thấy: (1) Aerodrome chuyển phí 0,3% ra contract phí ngay trong giao dịch → chân VÀO của pool thấp hơn amountIn khoảng 0,3% (cho phép ≤ 1%, Swap giữ amountIn gộp phí); (2) pool V4 có hook thu phí ở chân quote (Ethereum, chênh ~1%), chân meme vẫn khớp; (3) V4 quote là ETH gốc không có log Transfer nên chỉ đối chiếu chân meme; (4) giao dịch có swap ở pool V4 khác hoặc log bị phân trang (`next_page_params`) bị `not_comparable`.
+
+**Số đo (2026-11-19, Blockscout gói Builder):**
+
+| Việc | Kết quả |
+|---|---|
+| Tốc độ `gettxinfo` | ~1,4–1,7 lần/giây tuần tự (Base); ~20 credit/lần là ước tính từ 13/11, chưa đo lại |
+| Gọi/swap | 0,3–0,95 lần gọi mỗi swap (nhiều swap chung giao dịch); một giao dịch gọi một lần dù có nhiều swap |
+| Base đã thu thử | V4 584 swap (176 gọi mới + 400 trước đó), V3 1.683 swap, V2 423 swap; không có `unresolved` |
+| Ethereum đã thu thử | V4 48 swap, V2 119, V3 180 (trần thử 1.500, không chạm) |
+| Base: đếm log trước (27 pool) | **55.438 swap** (1 pool chạm trần 10.000: partial); từ 54 đến 10.000 swap/pool, trung vị ~1.2k |
+
+**Ước tính phần còn lại (chưa chạy hết, đo trên mẫu nhỏ):** Base ≈ 55.438 swap ≈ 40–50 nghìn lần `gettxinfo` ≈ 8–9 giờ ở 1,5 lần/giây ≈ 0,8–1,0 triệu credit (so với 100M). Tiến trình chạy nền ghi vào `data/interim/evm_swaps/base_full_run_2026-11-19.log`. Ethereum 47 pool: CHƯA đếm (không chạy `--count-only` trong lúc sàng lọc Ethereum còn chạy); chạy `--count-only` sau khi `screen_sample.py --chain ethereum` kết thúc rồi nhân như Base. Nếu Ethereum có cỡ tương tự Base (≈ 2.000 swap/pool) thì ≈ 90–100 nghìn swap, nhưng đây là ngoại suy, không phải số đo.

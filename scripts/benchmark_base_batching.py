@@ -15,6 +15,7 @@ import os
 import subprocess
 import sys
 import time
+import zlib
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -25,6 +26,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from memecoin.collect.common import load_config, write_json
 from memecoin.collect.evm import as_int
 from memecoin.collect.http import CollectionError
+from memecoin.collect.raw_store import read_raw
 from memecoin.collect.swaps import V2_SWAP, V3_SWAP
 
 START_BLOCK, END_BLOCK = 47130126, 47131125
@@ -103,8 +105,11 @@ def verify_raw(namespaces: set[str]) -> dict[str, Any]:
         if meta.get("cache_namespace") not in namespaces:
             continue
         checked += 1
-        raw_path = ROOT / meta["raw_ref"]
-        if not raw_path.exists() or hashlib.sha256(raw_path.read_bytes()).hexdigest() != meta["sha256"]:
+        try:  # body còn nguyên hoặc đã nén .gz đều kiểm trên nội dung gốc
+            ok = hashlib.sha256(read_raw(ROOT, meta["raw_ref"])).hexdigest() == meta["sha256"]
+        except (OSError, EOFError, zlib.error):
+            ok = False
+        if not ok:
             failures.append(meta["raw_ref"])
     return {"checked": checked, "failures": failures}
 
@@ -165,7 +170,7 @@ def main() -> int:
         namespace = "base_task1_" + run_id
         config = load_config("chains.yaml")
         manifest = {"run_id": run_id, "namespace": namespace, "start_block": START_BLOCK, "end_block": END_BLOCK,
-            "max_block_range": config["base"]["logs"]["max_block_range"], "cases": cases_for(namespace),
+            "max_block_range": config["base"]["fallback_logs"]["max_block_range"], "cases": cases_for(namespace),
             "config_sha256": hashlib.sha256((ROOT / "configs/chains.yaml").read_bytes()).hexdigest(),
             "research_sample": False}
         write_json(folder / "manifest.json", manifest)

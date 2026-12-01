@@ -41,3 +41,7 @@ Known risk to the story (2026-11-12 measurement, Solana only, n=69 train+val): p
 - Table: thresholds (paper vs. ours, with page numbers).
 - Table: RQ2 metrics, naive baseline vs. rule score vs. models, per chain where counts allow.
 - Table: RQ3 ablation by feature group.
+
+## Acknowledgments (bắt buộc)
+
+- **Blockscout** cấp gói Builder miễn phí 2 tháng cho key của nhóm (email 2026-11-17) để thu log Ethereum và Base. Họ đề nghị: ghi công trong báo cáo và **gửi họ bản báo cáo khi hoàn thành**. Ghi vào phần Acknowledgments và mục Data sources.

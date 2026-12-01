@@ -42,8 +42,15 @@ class PrefilterResult:
 
 
 def swap_filter(pool: dict[str, Any], chain_config: dict[str, Any]) -> tuple[str, list[Any]]:
-    """Địa chỉ + topic để lấy log Swap của đúng một pool."""
+    """Địa chỉ + topic để lấy log Swap của đúng một pool.
+
+    Chọn theo `dex` trước: pool Aerodrome có version "v2" (hoặc "stable") nhưng event Swap khác
+    Uniswap V2, nên lọc theo topic V2 sẽ thấy 0 swap và loại nhầm (2026-11-18).
+    """
     version = pool["version"]
+    if pool.get("dex") == "aerodrome":
+        factory = next(f for f in chain_config["factories"] if f["name"] == "aerodrome")
+        return pool["pool_address"].lower(), [event_topic(factory["swap_event_signature"])]
     if version == "v2":
         return pool["pool_address"].lower(), [V2_SWAP]
     if version == "v3":
@@ -71,7 +78,11 @@ def count_swap_days(reader: EvmReader, pool: dict[str, Any], chain_config: dict[
     """
     if last_day <= created:
         return PrefilterResult(False, 0, 0, "too_few_days")
-    address, topics = swap_filter(pool, chain_config)
+    try:
+        address, topics = swap_filter(pool, chain_config)
+    except (ValueError, KeyError, StopIteration) as exc:
+        # Loại pool/cấu hình chưa hỗ trợ: không chắc nên không loại.
+        return PrefilterResult(None, 0, 0, f"unsupported_pool: {str(exc)[:80]}")
     max_rows = int(reader.logs.get("max_rows_per_request", 10 ** 9))
     try:
         start = reader.block_at(midnight(created + timedelta(days=1)))

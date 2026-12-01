@@ -69,8 +69,41 @@ sampling:
   # đầu cho kết quả y như trước. Lọc trước giúp phần thêm gần như không tốn lượt GeckoTerminal.
   screening_budget_pools_by_chain:
     ethereum: 10000
+    # Base 30.000 (sinh viên đồng ý 2026-11-18): hết 5.052 dòng (5.000 pool) chỉ có B=7, A=0; 97% pool không
+    # đủ 7 ngày giao dịch. Đi tiếp cùng thứ tự xáo nên 5.000 pool đầu giữ nguyên kết quả. Có lọc trước qua
+    # Blockscout nên phần thêm gần như không tốn lượt GeckoTerminal. Hết 30.000 vẫn thiếu B thì báo số thật.
+    base: 30000
   # Lọc trước bằng số ngày có log Swap (2026-11-13, sinh viên đồng ý làm): bỏ qua GeckoTerminal với pool
   # chắc chắn < min_history_days ngày có swap trong (ngày tạo, cutoff_end muộn nhất]. Pool bị loại vẫn tính
-  # vào trần sàng lọc → tập chọn giống hệt khi không lọc. Chỉ Ethereum: Base (dRPC) bị giới hạn 100 block/lần
-  # nên quét từng pool không khả thi.
-  prefilter_swap_days_chains: [ethereum]
+  # vào trần sàng lọc → tập chọn giống hệt khi không lọc. Base thêm 2026-11-18 (sinh viên đồng ý): key
+  # Blockscout gói Builder đọc được Base (chains.yaml → base.blockscout); trước đó dRPC chỉ 100 block/lần nên
+  # không khả thi. Kiểm chứng: data/interim/task2/prefilter_validation/base/.
+  prefilter_swap_days_chains: [ethereum, base]
+
+# Nhóm C (token "hợp lệ" tham chiếu, task 2, 2026-11-19). TOÀN BỘ NGƯỠNG LÀ ĐỀ XUẤT, KHÔNG phải từ paper hay PLAN
+# (PLAN 4.1 chưa có tiêu chí định lượng cho C). C chỉ đo false positive (RQ4), không train, không vào chỉ số chính.
+# Danh sách ứng viên lấy theo trạng thái HIỆN TẠI (CoinGecko) nên có survivorship; chấp nhận vì C chỉ đo false positive.
+group_c:
+  per_chain: 20
+  # Nguồn danh mục meme công khai (CoinGecko API không key, kiểm tra 2026-11-19).
+  coingecko_categories:
+    ethereum: meme-token   # CoinGecko không có danh mục riêng cho Ethereum (kiểm tra 2026-11-19); lọc theo địa chỉ chuỗi ethereum
+    base: base-meme-coins
+    solana: solana-meme-coins
+  coingecko_platform: {ethereum: ethereum, base: base, solana: solana}   # khoá trong `platforms` của coins/list
+  coingecko_requests_per_minute: 3        # đo 2026-10-16: 429 sau ~7 lần liên tiếp, cách 20 giây thì ổn
+  markets_pages: 6                        # tối đa 6 trang x 250 theo vốn hoá giảm dần; dừng sớm khi vốn hoá < ngưỡng
+  # Vốn hoá hiện tại tối thiểu (USD). $5M ban đầu làm Base chỉ còn 6 ứng viên (đo 2026-11-19: 19 token >= $1M,
+  # 54 >= $200k) nên hạ xuống $1M TRƯỚC khi chọn (chỉ nhìn phân bố vốn hoá, không nhìn kết quả chọn). "lịch sử dài + được thị trường công nhận". Dùng giá trị hiện tại là dữ liệu
+  # sau cutoff, chỉ dùng để chọn tập tham chiếu (không làm feature, không liên quan nhãn).
+  min_market_cap_usd: 1000000
+  # Pool chính phải tạo không muộn hơn (data_start - N ngày): tồn tại trước T0 - 14 ngày.
+  pool_created_before_data_start_days: 0
+  # Nến ngày GeckoTerminal từ data_start tới cutoff phải phủ >= tỷ lệ này (liên tục quanh cutoff).
+  min_candle_coverage: 0.95
+  # Còn hoạt động tại cutoff: volume TB `sampling.active_window_days` ngày >= ngưỡng này (nghiêm hơn A/B $1.000
+  # vì C là token lâu đời; chỉ dùng nến <= cutoff).
+  min_active_mean_volume_usd: 5000
+  # Thanh khoản (reserve_in_usd) hiện tại của pool chính tối thiểu; không biết được tại cutoff -> xấp xỉ.
+  min_pool_liquidity_usd: 50000
+  max_candidates_examined_per_chain: 80   # trần số ứng viên thu nến mỗi chuỗi

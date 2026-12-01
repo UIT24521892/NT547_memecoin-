@@ -145,3 +145,157 @@ def test_batched_contract_creation_matches_single_lookup() -> None:
     assert reader.contract_creation_time(b.upper().replace("0X", "0x"))[0] == 1001
     assert reader.contract_creation_time(c)[0] is None
     assert FakeClient.calls == 1  # ba địa chỉ, một lần gọi
+
+
+# --- Base qua Blockscout (2026-11-18) -------------------------------------------------------------
+
+AERODROME_SWAP = "0xb3e2773606abfd36b5bd91394b3a54d1398336c65005baf7bf7a05efeffaf75b"
+POOL_AERO = {"dex": "aerodrome", "version": "v2", "pool_address": "0x" + "ef" * 20}
+POOL_BASE_V4 = {"dex": "uniswap_v4", "version": "v4", "pool_address": "0x" + "12" * 32}
+
+
+def test_aerodrome_swap_topic_differs_from_uniswap_v2() -> None:
+    # IPool.sol (aerodrome-finance/contracts, main, đọc 2026-11-18): `to` indexed đứng thứ hai.
+    assert event_topic("Swap(address,address,uint256,uint256,uint256,uint256)") == AERODROME_SWAP
+    assert AERODROME_SWAP != V2_SWAP
+    # Pool Aerodrome mang version "v2" (hoặc "stable") nhưng phải lọc theo topic Aerodrome.
+    for version in ("v2", "stable"):
+        assert swap_filter(dict(POOL_AERO, version=version), CHAINS["base"]) == (POOL_AERO["pool_address"],
+                                                                                   [AERODROME_SWAP])
+    # Uniswap V2 trên Base vẫn dùng topic V2.
+    pool = {"dex": "uniswap_v2", "version": "v2", "pool_address": "0x" + "01" * 20}
+    assert swap_filter(pool, CHAINS["base"]) == (pool["pool_address"], [V2_SWAP])
+
+
+def test_aerodrome_pass_and_reject() -> None:
+    address, topics = swap_filter(POOL_AERO, CHAINS["base"])
+    ok = count_swap_days(FakeReader(_days(7), address, topics), POOL_AERO, CHAINS["base"], CREATED, LAST, 7)
+    assert (ok.passed, ok.swap_days) == (True, 7)
+    few = count_swap_days(FakeReader(_days(4), address, topics), POOL_AERO, CHAINS["base"], CREATED, LAST, 7)
+    assert (few.passed, few.swap_days) == (False, 4)
+
+
+def test_base_v4_filters_pool_manager_by_pool_id_topic1() -> None:
+    from memecoin.collect.evm import log_matches_filter
+    address, topics = swap_filter(POOL_BASE_V4, CHAINS["base"])
+    assert address == "0x498581ff718922c3f8e6a244956af099b2652b2b"
+    assert topics == [V4_SWAP, POOL_BASE_V4["pool_address"]]
+    own = {"address": address, "topics": [V4_SWAP, POOL_BASE_V4["pool_address"], "0x" + "00" * 32]}
+    other = {"address": address, "topics": [V4_SWAP, "0x" + "34" * 32, "0x" + "00" * 32]}
+    assert log_matches_filter(own, address, topics) and not log_matches_filter(other, address, topics)
+    # Nguồn trả nhầm log của PoolId khác thì không chắc → không loại.
+    reader = FakeReader(_days(3), address, other["topics"])
+    result = count_swap_days(reader, POOL_BASE_V4, CHAINS["base"], CREATED, LAST, 7)
+    assert (result.passed, result.reason) == (None, "unexpected_log")
+    ok = count_swap_days(FakeReader(_days(8), address, topics), POOL_BASE_V4, CHAINS["base"], CREATED, LAST, 7)
+    assert ok.passed is True
+
+
+def test_unsupported_pool_is_unknown_not_reject() -> None:
+    pool = {"dex": "slipstream", "version": "cl", "pool_address": "0x" + "99" * 20}
+    result = count_swap_days(_reader([]), pool, CHAINS["base"], CREATED, LAST, 7)
+    assert result.passed is None and result.reason.startswith("unsupported_pool")
+
+
+def test_base_blockscout_reader_uses_explorer_api_not_rpc(monkeypatch: Any) -> None:
+    from memecoin.collect.evm import EvmReader, reader_uses_rpc
+    from memecoin.collect.http import Response
+
+    monkeypatch.setenv("BLOCKSCOUT_API_KEY", "k-scout")
+    monkeypatch.setenv("DRPC_API_KEY", "k-drpc")
+
+    class Client:
+        offline = False
+
+        def __init__(self) -> None:
+            self.seen: list[dict] = []
+
+        def request(self, method: str, url: str, params: dict) -> Response:
+            self.seen.append(dict(params, url=url))
+            return Response({"status": "1", "result": {"blockNumber": "47130126"}}, "raw", "now")
+
+    client = Client()
+    scout = EvmReader("base", client, CHAINS["base"])  # type: ignore[arg-type]  # khối logs = Blockscout
+    assert not scout.uses_rpc and not reader_uses_rpc(scout)
+    assert scout.url == "https://api.blockscout.com/8453/api"  # key đi trong tham số, không nối vào URL
+    assert scout.block_at(midnight("2026-06-10") - 1) == 47130126
+    assert client.seen[0]["action"] == "getblocknobytime"
+    drpc = EvmReader("base", client, CHAINS["base"], logs_config=CHAINS["base"]["fallback_logs"])  # type: ignore[arg-type]
+    assert drpc.uses_rpc and drpc.url.endswith("/k-drpc")
+
+
+def test_token_age_falls_back_to_get_code_only_without_creation_record() -> None:
+    from memecoin.collect.common import midnight as mid
+    from memecoin.collect.window import token_is_new
+
+    day = date(2026, 6, 10)
+
+    class Scout:
+        uses_rpc = False
+
+        def __init__(self, created: int | None) -> None:
+            self.created = created
+
+        def contract_creation_time(self, token: str) -> tuple[int | None, dict]:
+            return self.created, {"raw_ref": "scout"}
+
+    class Rpc:
+        uses_rpc = True
+        chain = "base"
+        config = {"block_time_seconds": 2}
+        calls = 0
+
+        def __init__(self, code_exists: bool) -> None:
+            self.code_exists = code_exists
+
+        def call(self, method: str, params: list) -> Any:
+            from memecoin.collect.http import Response
+            if method == "eth_blockNumber":
+                return Response({"result": hex(60_000_000)}, "raw", "now")
+            return Response({"result": {"timestamp": hex(1_700_000_000 + int(params[0], 16) * 2)}}, "raw", "now")
+
+        def code_exists_at(self, token: str, block: int) -> tuple[bool, str]:
+            Rpc.calls += 1
+            return self.code_exists, "rpc"
+
+    # Có bản ghi tạo: dùng Blockscout, không gọi dRPC.
+    new, ev = token_is_new(Scout(mid(day) - 86400), "t", day, 7, fallback=Rpc(True))  # type: ignore[arg-type]
+    assert new is True and ev["method"] == "getcontractcreation" and Rpc.calls == 0
+    old, _ = token_is_new(Scout(mid(day) - 30 * 86400), "t", day, 7, fallback=Rpc(False))  # type: ignore[arg-type]
+    assert old is False and Rpc.calls == 0
+    # Không có bản ghi: hỏi eth_getCode như cách cũ (mã đã có 7 ngày trước → token cũ).
+    old, ev = token_is_new(Scout(None), "t", day, 7, fallback=Rpc(True))  # type: ignore[arg-type]
+    assert old is False and ev["method"] == "eth_getCode" and ev["fallback_from"] == "getcontractcreation_no_record"
+    new, _ = token_is_new(Scout(None), "t", day, 7, fallback=Rpc(False))  # type: ignore[arg-type]
+    assert new is True
+    # Không có dự phòng (Ethereum): vẫn trả None như trước.
+    assert token_is_new(Scout(None), "t", day, 7)[0] is None  # type: ignore[arg-type]
+
+
+def test_base_prefilter_config() -> None:
+    split = load_config("split.yaml")
+    assert "base" in split["sampling"]["prefilter_swap_days_chains"]
+    assert "ethereum" in split["sampling"]["prefilter_swap_days_chains"]
+    assert split["sampling"]["screening_budget_pools_by_chain"] == {"ethereum": 10000, "base": 30000}
+    scout = CHAINS["base"]["logs"]
+    # Sinh viên quyết 2026-11-18: Blockscout là nguồn log chính của Base, dRPC là dự phòng.
+    assert scout["provider"] == "blockscout" and scout["base_url"].endswith("/8453/api")
+    assert CHAINS["base"]["fallback_logs"]["provider"] == "drpc"
+    # Hai tiến trình dùng chung key Builder (15/giây): Base khoá nhịp riêng, tổng phải < 15.
+    assert scout["client_name"] != CHAINS["ethereum"]["logs"]["provider"]
+    assert scout["max_requests_per_second"] + CHAINS["ethereum"]["logs"]["max_requests_per_second"] < 15
+    assert "discovery_logs" not in CHAINS["ethereum"]
+
+
+def test_discovery_keeps_drpc_for_base_and_ethereum_unchanged() -> None:
+    """Ứng viên Base dựng bằng dRPC 12/11: discovery phải đọc đúng khối dRPC để replay cache cũ."""
+    from types import SimpleNamespace
+    from memecoin.collect.cli import log_block
+
+    base = SimpleNamespace(chain="base", log_source=None)
+    assert log_block(base, CHAINS, discovery=True) == "fallback_logs"
+    assert CHAINS["base"][log_block(base, CHAINS, discovery=True)]["provider"] == "drpc"
+    assert log_block(base, CHAINS) == "logs"  # thu log/swap: Blockscout
+    assert log_block(SimpleNamespace(chain="base", log_source="fallback_logs"), CHAINS) == "fallback_logs"
+    eth = SimpleNamespace(chain="ethereum", log_source=None)
+    assert log_block(eth, CHAINS, discovery=True) == log_block(eth, CHAINS) == "logs"

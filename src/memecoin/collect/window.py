@@ -13,7 +13,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from .common import iso_time, midnight
-from .evm import EvmReader, as_int, collect_factory_logs, decode_pool_log
+from .evm import EvmReader, as_int, collect_factory_logs, decode_pool_log, reader_uses_rpc
 from .http import CollectionError
 from .solana import HeliusReader, migration_candidates
 
@@ -67,11 +67,11 @@ def sample_days(strata: dict[str, tuple[date, date]], allocation: dict[str, int]
 def find_block(reader: EvmReader, timestamp: int) -> int:
     """Block cuối có timestamp <= timestamp.
 
-    Ethereum dùng Blockscout getblocknobytime (1 lần gọi). Base đoán vị trí theo
+    Reader Blockscout (Ethereum; Base từ 2026-11-18) dùng getblocknobytime (1 lần gọi). Base qua dRPC đoán vị trí theo
     thời gian block rồi kiểm tra block đó và block kế tiếp, thường 2–4 lần gọi,
     thay vì tìm nhị phân khoảng 26 lần.
     """
-    if reader.chain != "base":
+    if not reader_uses_rpc(reader):
         return reader.block_at(timestamp)
     block_time = int(reader.config["block_time_seconds"])
 
@@ -162,16 +162,23 @@ def aggregate(day_rows: dict[date, list[dict[str, Any]]], plan: dict[str, list[d
     return sorted(merged.values(), key=lambda r: (r["creation_day"], r.get("created_at") or "", r["pool_address"]))
 
 
-def token_is_new(reader: EvmReader, token: str, creation_day: date, max_age_days: int) -> tuple[bool | None, dict[str, Any]]:
+def token_is_new(reader: EvmReader, token: str, creation_day: date, max_age_days: int,
+                 *, fallback: EvmReader | None = None) -> tuple[bool | None, dict[str, Any]]:
     """Token có được tạo không sớm hơn `max_age_days` trước ngày tạo pool không.
 
     Chỉ dùng thông tin có tại lúc tạo pool (không rò rỉ). Trả None khi nguồn không có
     bản ghi; người gọi phải coi None là "chưa xác minh", không mặc định là mới.
+    Reader Blockscout (Ethereum; Base từ 2026-11-18) hỏi getcontractcreation; reader dRPC kiểm tra eth_getCode.
+    `fallback` (Base): Blockscout không có bản ghi tạo (thử 2026-11-18: có token Base trả rỗng) thì hỏi
+    lại bằng eth_getCode qua dRPC, đúng cách cũ, để không bỏ sót token mà trước đây đã xét.
     """
     threshold = midnight(creation_day) - max_age_days * 86400
-    if reader.chain == "ethereum":
+    if not reader_uses_rpc(reader):
         created, evidence = reader.contract_creation_time(token)
         if created is None:
+            if fallback is not None:
+                is_new, extra = token_is_new(fallback, token, creation_day, max_age_days)
+                return is_new, dict(extra, fallback_from="getcontractcreation_no_record")
             return None, dict(evidence, reason="no_creation_record")
         return created >= threshold, dict(evidence, created_at=iso_time(created), method="getcontractcreation")
     block = find_block(reader, threshold - 1)

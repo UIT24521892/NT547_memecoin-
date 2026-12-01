@@ -69,6 +69,20 @@ def test_retry_rate_limit_obeys_retry_after_and_does_not_cache_error(tmp_path: P
     assert len(list((tmp_path / "data/raw").rglob("*.body"))) == 2
 
 
+def test_max_attempts_configurable_with_capped_backoff(tmp_path: Path) -> None:
+    # dRPC free trả 429 theo đợt (2026-11-18): 6 lần 429 liền vẫn qua khi cho 8 lần thử; chờ không quá 60 giây.
+    replies = [FakeReply({"error": "limited"}, 429) for _ in range(6)] + [FakeReply({"result": []})]
+    sleep: list[float] = []
+    client = HttpClient(tmp_path, "test", 10, session=Session(replies), sleep=sleep.append, max_attempts=8)
+    assert client.rpc("https://example.test", "eth_getCode", []).data == {"result": []}
+    assert client.network_requests == 7 and max(sleep) == 60
+    # Mặc định vẫn 4 lần như cũ.
+    default = HttpClient(tmp_path, "test2", 10, sleep=lambda _: None,
+                         session=Session([FakeReply({"error": "limited"}, 429) for _ in range(4)]))
+    with pytest.raises(CollectionError, match="sau 4 lần thử"):
+        default.request("GET", "https://example.test/x")
+
+
 def test_only_read_rpc_and_request_budget(tmp_path: Path) -> None:
     session = Session([FakeReply({"result": 1})])
     client = HttpClient(tmp_path, "test", 10, session=session, max_requests=1)

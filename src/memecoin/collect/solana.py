@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import os
-from typing import Any
+from typing import Any, Callable
 
 from .http import CollectionError, HttpClient, Response
 
@@ -17,18 +17,29 @@ class HeliusReader:
         self.url = config["rpc"]["base_url"] + "?api-key=" + key
 
     def history(self, address: str, start: int, end: int, *, page_size: int = 100,
-                max_pages: int = 100, max_transactions: int | None = None) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-        if start >= end or not 1 <= page_size <= 1000 or max_pages < 1:
+                max_pages: int = 100, max_transactions: int | None = None, sort_order: str = "asc",
+                count_if: Callable[[dict[str, Any]], bool] | None = None
+                ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        """Lấy giao dịch thành công của `address` trong [start, end).
+
+        `sort_order="desc"`: đọc từ cuối cửa sổ lùi về (dùng cho swap: chạm trần thì giữ phần sát cutoff).
+        `count_if`: trần chỉ đếm giao dịch thoả điều kiện (vd. swap thật của pool); None = đếm mọi giao dịch.
+        Mặc định giữ hành vi cũ (asc, đếm mọi giao dịch) cho discovery. Sinh viên chốt 2026-11-20 (phương án 3).
+        """
+        if start >= end or not 1 <= page_size <= 1000 or max_pages < 1 or sort_order not in {"asc", "desc"}:
             raise ValueError("Cửa sổ hoặc phân trang không hợp lệ.")
         cap = max_transactions or self.config["max_transactions_per_token"]
+        counted = 0
         records: dict[str, dict[str, Any]] = {}
         cursor = None
         seen: set[str] = set()
         complete, error, reason = False, None, "page_limit"
         pages = 0
-        while pages < max_pages and len(records) < cap:
-            options: dict[str, Any] = {"transactionDetails": "full", "sortOrder": "asc",
-                "limit": min(page_size, cap - len(records)), "encoding": "jsonParsed",
+        while pages < max_pages and counted < cap:
+            # Đếm mọi giao dịch thì xin vừa đủ phần còn thiếu; đếm theo điều kiện thì xin trọn trang.
+            limit = min(page_size, cap - counted) if count_if is None else page_size
+            options: dict[str, Any] = {"transactionDetails": "full", "sortOrder": sort_order,
+                "limit": limit, "encoding": "jsonParsed",
                 "maxSupportedTransactionVersion": self.config["max_supported_transaction_version"],
                 "filters": {"blockTime": {"gte": start, "lt": end}, "status": "succeeded"}}
             if cursor:
@@ -45,6 +56,8 @@ class HeliusReader:
                 if not start <= tx["blockTime"] < end or tx["meta"]["err"] is not None:
                     raise CollectionError("Helius trả giao dịch sai cửa sổ/trạng thái.")
                 signature = tx["transaction"]["signatures"][0]
+                if signature not in records and (count_if is None or count_if(tx)):
+                    counted += 1
                 records[signature] = {"signature": signature, "transaction": tx,
                     "source": "helius", "collected_at": response.collected_at, "raw_ref": response.raw_ref}
             cursor = result.get("paginationToken")
@@ -55,10 +68,11 @@ class HeliusReader:
                 reason = "cursor_stalled"
                 break
             seen.add(cursor)
-        if len(records) >= cap and not complete:
-            reason = "transaction_cap"
+        if counted >= cap and not complete:
+            reason = "transaction_cap" if count_if is None else "swap_cap"
         return list(records.values()), {"address": address, "start": start, "end_exclusive": end,
-            "pages": pages, "transactions": len(records), "complete": complete,
+            "pages": pages, "transactions": len(records), "counted": counted, "sort_order": sort_order,
+            "cap_basis": "transactions" if count_if is None else "condition", "complete": complete,
             "swaps_partial": not complete, "stop_reason": reason, "error": error,
             "pagination_token": cursor, "note": "Giao dịch tham chiếu account chưa chắc là swap."}
 

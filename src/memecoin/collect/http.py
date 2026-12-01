@@ -9,6 +9,8 @@ import hashlib
 import fcntl
 import json
 import re
+import signal
+import threading
 import time
 import uuid
 from dataclasses import dataclass
@@ -19,6 +21,7 @@ from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import requests
 
 from .common import utc_now, write_json
+from .raw_store import read_raw
 
 READ_METHODS = {
     "eth_getLogs", "eth_getBlockByNumber", "eth_blockNumber", "eth_getTransactionByHash",
@@ -42,10 +45,16 @@ class HttpClient:
     def __init__(self, root: Path, provider: str, requests_per_second: float,
                  *, offline: bool = False, refresh: bool = False,
                  max_requests: int = 10000, secrets: tuple[str, ...] = (),
-                 cache_namespace: str | None = None,
+                 cache_namespace: str | None = None, max_attempts: int = 4, max_backoff: float = 60.0,
+                 read_timeout: float = 60.0, total_timeout: float = 300.0,
                  session: Any = None, sleep: Any = time.sleep, clock: Any = time.monotonic) -> None:
-        if requests_per_second <= 0 or max_requests < 1:
-            raise ValueError("Tốc độ và ngân sách request phải dương.")
+        if requests_per_second <= 0 or max_requests < 1 or max_attempts < 1:
+            raise ValueError("Tốc độ, ngân sách request và số lần thử phải dương.")
+        # Số lần thử khi gặp lỗi tạm thời (429/5xx/mạng). Mặc định 4 như cũ; dRPC free trả 429 theo đợt
+        # ("free plan rate limit", 2026-11-18) nên cấu hình riêng nhiều lần hơn, chờ lâu hơn.
+        self.max_attempts, self.max_backoff = max_attempts, max_backoff
+        self.read_timeout = read_timeout  # giây chờ phản hồi; getLogs Ethereum của Blockscout có lúc >60 giây (đo 2026-11-19)
+        self.total_timeout = total_timeout  # giây tối đa cho cả một request (0 = tắt), xem `_send`
         self.root, self.provider = root, provider
         self.delay = 1 / requests_per_second
         self.offline, self.refresh, self.max_requests = offline, refresh, max_requests
@@ -82,6 +91,28 @@ class HttpClient:
             handle.flush()
             fcntl.flock(handle, fcntl.LOCK_UN)
 
+    def _send(self, method: str, url: str, **kwargs: Any) -> Any:
+        """Gửi request với giới hạn TỔNG thời gian (giây) ở luồng chính.
+
+        `timeout` của requests chỉ giới hạn từng lần đọc socket: server nhỏ giọt vài byte thì không bao
+        giờ hết giờ. Ngày 2026-11-19 sàng lọc Ethereum kẹt > 45 phút trong lúc đọc header Blockscout
+        dù read timeout là 60 giây. Hết giờ thì ném `requests.Timeout` để đi đường thử lại như lỗi mạng.
+        Luồng phụ không dùng được SIGALRM nên giữ hành vi cũ.
+        """
+        if not self.total_timeout or threading.current_thread() is not threading.main_thread():
+            return self.session.request(method, url, **kwargs)
+
+        def _expired(signum: int, frame: Any) -> None:
+            raise requests.Timeout(f"{self.provider}: quá {self.total_timeout} giây cho một request")
+
+        previous = signal.signal(signal.SIGALRM, _expired)
+        signal.setitimer(signal.ITIMER_REAL, self.total_timeout)
+        try:
+            return self.session.request(method, url, **kwargs)
+        finally:
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            signal.signal(signal.SIGALRM, previous)
+
     def redact(self, value: str) -> str:
         for secret in self.secrets:
             value = value.replace(secret, "<redacted>")
@@ -107,8 +138,7 @@ class HttpClient:
         pointer = self.cache_dir / f"{key}.json"
         if pointer.exists() and (self.offline or not self.refresh):
             meta = json.loads(pointer.read_text(encoding="utf-8"))
-            raw_path = self.root / meta["raw_ref"]
-            raw = raw_path.read_bytes()
+            raw = read_raw(self.root, meta["raw_ref"])  # body có thể đã nén thành .gz (raw_store)
             if hashlib.sha256(raw).hexdigest() != meta["sha256"]:
                 raise CollectionError(f"Cache sai SHA-256: {meta['raw_ref']}")
             self.cache_hits += 1
@@ -116,18 +146,19 @@ class HttpClient:
         if self.offline:
             raise CollectionError(f"Thiếu cache {self.provider}/{key}; offline không gọi mạng.")
 
-        for attempt in range(4):
+        last = self.max_attempts - 1
+        for attempt in range(self.max_attempts):
             if self.network_requests >= self.max_requests:
                 raise CollectionError(f"Hết ngân sách {self.max_requests} request cho {self.provider}; có thể chạy tiếp bằng cache.")
             self._pace()
             self.network_requests += 1
             try:
-                reply = self.session.request(method, url, params=params, json=body,
-                                             timeout=(10, 60), headers={"User-Agent": "nt547-student-research"})
+                reply = self._send(method, url, params=params, json=body,
+                                   timeout=(10, self.read_timeout), headers={"User-Agent": "nt547-student-research"})
             except requests.RequestException:
-                if attempt == 3:
-                    raise CollectionError(f"{self.provider}: lỗi kết nối sau 4 lần thử.") from None
-                self.sleep(2 ** (attempt + 1))
+                if attempt == last:
+                    raise CollectionError(f"{self.provider}: lỗi kết nối sau {self.max_attempts} lần thử.") from None
+                self.sleep(min(2 ** (attempt + 1), self.max_backoff))
                 continue
             collected_at = utc_now()
             raw = reply.content
@@ -147,13 +178,14 @@ class HttpClient:
                 meta["cache_namespace"] = self.cache_namespace
             write_json(raw_path.with_suffix(".meta.json"), meta)
             if reply.status_code in {408, 429} or reply.status_code >= 500:
-                if attempt == 3:
-                    raise CollectionError(f"{self.provider}: HTTP {reply.status_code} sau 4 lần thử; raw={raw_ref}")
+                if attempt == last:
+                    raise CollectionError(f"{self.provider}: HTTP {reply.status_code} sau {self.max_attempts} lần thử; raw={raw_ref}")
                 retry_after = reply.headers.get("Retry-After", "0")
+                backoff = min(2 ** (attempt + 1), self.max_backoff)
                 try:
-                    pause = max(float(retry_after), 2 ** (attempt + 1))
+                    pause = max(float(retry_after), backoff)
                 except ValueError:
-                    pause = 2 ** (attempt + 1)
+                    pause = backoff
                 self.sleep(pause)
                 continue
             if reply.status_code != 200:
@@ -164,8 +196,8 @@ class HttpClient:
                 raise CollectionError(f"{self.provider}: phản hồi không phải JSON; raw={raw_ref}") from None
             if isinstance(data, dict) and data.get("error"):
                 code = data["error"].get("code") if isinstance(data["error"], dict) else "unknown"
-                if code in {-32005, -32029, -32429} and attempt < 3:
-                    self.sleep(2 ** (attempt + 1))
+                if code in {-32005, -32029, -32429} and attempt < last:
+                    self.sleep(min(2 ** (attempt + 1), self.max_backoff))
                     continue
                 raise CollectionError(f"{self.provider}: RPC error {code}; raw={raw_ref}")
             if isinstance(data, dict) and data.get("errors") and not any(k in data for k in ("data", "result", "instructions")):
