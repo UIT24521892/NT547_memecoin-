@@ -11,3 +11,6 @@ MEMORY.md
 data/raw/
 data/interim/
 data/processed/
+
+# Skill viết báo cáo chỉ giữ trên máy, không đưa lên GitHub (sinh viên yêu cầu, 2026-12-01)
+.claude/skills/research-paper-writing/
