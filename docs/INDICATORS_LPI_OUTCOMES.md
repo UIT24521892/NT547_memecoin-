@@ -15,7 +15,7 @@ Ví dụ bắt buộc (paper §5.3, trang in 3941): pool 0,01 ETH / 100 MEME, mu
 
 **Rug pull (nhãn kết cục).** (a) Giá rơi gần như về 0 và không còn ai giao dịch. (b) Ngày D có giá đóng cửa giảm > 99% so với D−1 VÀ volume `window_days − 1 = 2` ngày sau đều < 1% volume ngày D. (c) Cửa hàng đóng cửa sau một ngày đại hạ giá cuối cùng.
 
-**Pump & dump (nhãn kết cục).** (a) Giá bị đẩy lên rất nhanh rồi tuột xuống và hết người mua. (b) Nến giờ: RSI(6) ≥ 80 tại đỉnh; đáy cục bộ trong 24 giờ trước đỉnh; tăng ≥ 50% đáy→đỉnh với volume trung bình pha pump lớn hơn pha trước cùng độ dài ≥ 500%; trong 48 giờ sau đỉnh giảm ≥ 30%; volume trung bình sau đáy dump < 50% volume pha pump. (c) Giá chợ đen cuối tuần tăng vù lên rồi sập sau khi người bán ôm lời.
+**Pump & dump (nhãn kết cục).** (a) Giá bị đẩy lên rất nhanh rồi tuột xuống và hết người mua. (b) Nến giờ: RSI(6) ≥ 80 tại đỉnh; đáy cục bộ trong 23 nến giờ trước đỉnh (cách của artifact, sinh viên chọn 02/12; lùi 24 giờ theo timestamp là độ nhạy); tăng ≥ 50% đáy→đỉnh với volume trung bình pha pump lớn hơn pha trước cùng độ dài ≥ 500%; trong 48 giờ sau đỉnh giảm ≥ 30%; volume trung bình sau đáy dump < 50% volume pha pump. (c) Giá chợ đen cuối tuần tăng vù lên rồi sập sau khi người bán ôm lời.
 
 **RSI (Relative Strength Index).** (a) Điểm "đã chạy quá nhanh chưa". (b) `RSI = 100·G/(G+L)`, G và L là trung bình tăng/giảm theo làm mượt Wilder: giá trị đầu = trung bình giản đơn của `n` mức đổi đầu, sau đó `avg = (avg_trước·(n−1)+x)/n`. (c) Điểm mệt của vận động viên sau khi chạy nước rút.
 
@@ -40,7 +40,7 @@ Ví dụ bắt buộc (paper §5.3, trang in 3941): pool 0,01 ETH / 100 MEME, mu
 | Rug pull: ngày D−1 thiếu | Bỏ qua | Không có giá tham chiếu hôm trước |
 | Rug pull: `window_days = 3` | ngày sập + 2 ngày sau | Theo mã (`iloc[1:]` của cửa sổ 3), docstring tác giả ghi "+3 ngày" |
 | P&D: `>= 80`, `>= 50%`, `>= 500%`, `>= 30%` | Khoá `pump_and_dump.comparison` (`>=` mã tác giả, hiện tại; `>` chữ PDF) áp cho RSI, mức pump, tăng volume, mức dump. Volume sau dump luôn so `<` ngưỡng (đúng mã tác giả) | Chênh chỉ ở đúng biên |
-| P&D: lookback | `lookback_basis: time` (hiện tại): ≤ 24 giờ trước đỉnh theo timestamp (gồm cả mép); `candles`: lùi `lookback_candles_artifact` = 23 nến theo vị trí như mã tác giả (không xét nến đầu chuỗi) | Nến giờ GeckoTerminal bị thưa nên lùi theo vị trí có thể trải qua nhiều ngày |
+| P&D: lookback | `lookback_basis: candles` (**mặc định từ 02/12, sinh viên chọn**): lùi `lookback_candles_artifact` = 23 nến theo vị trí như mã tác giả (không xét nến đầu chuỗi); `time` (độ nhạy): ≤ 24 giờ trước đỉnh theo timestamp (gồm cả mép) | Nến giờ GeckoTerminal bị thưa nên lùi theo vị trí có thể trải qua nhiều ngày |
 | P&D: volume trước pump, sau dump | Trung bình theo **số nến** (như mã), cùng độ dài `pump_duration` nến; volume trước = 0 thì coi không đạt; sau dump không có nến thì không đạt | Đúng mã tác giả |
 | P&D: dump 48 giờ | theo timestamp; lấy mức giảm sâu nhất | Mã lấy 48 nến kế |
 | P&D: RSI trên chuỗi nến thưa | RSI tính trên chuỗi nến có thật như `talib.RSI` trên dữ liệu của tác giả; `has_gaps` đánh dấu sự kiện có khoảng thiếu nến | Giờ không có giao dịch không được GeckoTerminal trả nến |
@@ -57,6 +57,8 @@ Môi trường không có TA-Lib và không gọi mạng nên không so trực t
 Chạy lại 2026-11-30 (sau khi sửa theo rà soát độc lập). Nến ngày: `data/interim/task2/screening/{ethereum,base,solana}/ohlcv_day.csv` (đến 2026-11-11) và `group_c/ohlcv_day.csv` (đến 2026-11-18; thu 2026-11-12..20). Nến giờ: `data/interim/ohlcv_sample/round1/ohlcv.csv` (thu 2026-11-19, 2026-05-27..11-18). Token: `selected.csv` ba chuỗi + `selected_c.csv` (127 token A/B/C); cutoff train 2026-06-09..07-13, validation 2026-08-13..08-30; H = 30. Swap: Solana `data/interim/solana_swaps/` (manifest 49 dòng, đã lớn hơn lần chạy đầu), EVM `data/interim/evm_swaps/{base,ethereum}/pools/` (thu 2026-11-19..21; Ethereum đang thu lại). Dấu vân tay file và pool swap bị bỏ nằm trong `run.json` mỗi thư mục.
 
 ### 4.1 LPI (feature, chỉ dữ liệu ≤ cutoff) — `data/interim/indicators/lpi/`
+
+> **Cập nhật 2026-12-03 (đọc lại `events.csv` hiện tại, sau khi thu đủ swap Ethereum và sửa bộ đọc Solana):** 11 ngày cờ pha 1 / 10 token; **9 ngày kiểm chứng được** bằng swap (2 ngày Ethereum A `collection_incomplete`); **0 xác nhận** (buy ratio 0,50–0,64; 19–2.335 trader). Bảng và đoạn dưới là số của lần chạy 2026-11-30, giữ để đối chiếu.
 
 | Chuỗi | Nhóm | Token | Ngày cờ pha 1 | Token có cờ | Kiểm chứng được bằng swap | Xác nhận pha 2 |
 |---|---|---:|---:|---:|---:|---:|
@@ -107,18 +109,35 @@ Cửa sổ (cutoff, cutoff+30], nến giờ round 1. Đo lại (không sao chép
 | candles | >= | có | 17 | 15 | 16 | 14 |
 | candles | > | có | 17 | 15 | 16 | 14 |
 
-Đợt đã gộp theo chuỗi/nhóm (23 đợt, 19 token; 20 đợt có khoảng thiếu nến): Ethereum B 5 đợt/4 token, Base B 3/3, Solana A 9/7, Solana B 5/4, Solana C 1/1; nhóm C Ethereum/Base: 0. Gộp chồng làm 26 phát hiện còn 23 đợt (Solana A 10→9, B 6→5, C 2→1). Đổi `>=` thành `>` không đổi kết quả trên dữ liệu này. Chênh lệch lớn nhất đến từ cách lùi tìm đáy: lùi theo 23 nến vị trí (cách của tác giả) cho 17/15 so với 26/19 theo 24 giờ. Chiều chênh theo hướng ít sự kiện hơn khi lùi theo nến, nên con số của đồ án (theo giờ) không thể so trực tiếp với cách đếm của tác giả khi chuỗi thưa; cần nêu cả hai.
-**Phần còn tính theo số nến:** RSI, cửa sổ volume "trước pump" (cùng số nến với pha pump) và cửa sổ volume "sau dump" đều đếm theo số nến, không theo giờ. Với nến giờ thưa (giờ không giao dịch không có nến), cửa sổ "độ dài bằng pha pump" trước pump có thể trải dài hơn nhiều giờ so với pha pump, nên so sánh volume trước/trong pump có thể không công bằng về thời gian. 20/23 đợt có khoảng thiếu nến.
+**Mặc định từ 02/12 (lùi 23 nến, gộp chồng): 17 đợt, 15 token, A+B 16, 14 đợt có khoảng thiếu nến:** Ethereum B 3 đợt/3 token, Base B 2/2, Solana A 8/7, Solana B 3/2, Solana C 1/1; nhóm C Ethereum/Base: 0. Theo 24 giờ (độ nhạy, trước đây là mặc định): 23 đợt, 19 token; 20 đợt có khoảng thiếu nến: Ethereum B 5 đợt/4 token, Base B 3/3, Solana A 9/7, Solana B 5/4, Solana C 1/1. Gộp chồng làm 26 phát hiện còn 23 đợt (Solana A 10→9, B 6→5, C 2→1). Đổi `>=` thành `>` không đổi kết quả trên dữ liệu này. Chênh lệch lớn nhất đến từ cách lùi tìm đáy: lùi theo 23 nến vị trí (cách của tác giả) cho 17/15 so với 26/19 theo 24 giờ. Chiều chênh theo hướng ít sự kiện hơn khi lùi theo nến, nên đếm theo giờ không so trực tiếp được với cách đếm của tác giả khi chuỗi thưa. Vì vậy báo cáo chính dùng 23 nến (so được với paper) và nêu số theo 24 giờ làm độ nhạy.
+**Phần còn tính theo số nến:** RSI, cửa sổ volume "trước pump" (cùng số nến với pha pump) và cửa sổ volume "sau dump" đều đếm theo số nến, không theo giờ. Với nến giờ thưa (giờ không giao dịch không có nến), cửa sổ "độ dài bằng pha pump" trước pump có thể trải dài hơn nhiều giờ so với pha pump, nên so sánh volume trước/trong pump có thể không công bằng về thời gian. 14/17 đợt (mặc định) có khoảng thiếu nến.
 
 ## 5. Hạn chế
 - **x·y = k chỉ đúng cho pool kiểu V2.** Pool Uniswap V3/V4 và bonding curve có thanh khoản tập trung nên price impact tính từ reserve tổng sẽ sai; không dùng module `amm` cho các pool đó (Base có ~90% pool mới là V4).
 - Swap chưa có USD nên pha 2 dùng lượng quote; swap chỉ phủ 7 ngày đến cutoff.
 - `swaps_partial=true` (1 token Solana) chỉ tin các ngày sau `covered_from`; EVM chỉ dùng pool `complete` và có số dòng khớp JSON.
-- Mẫu nhỏ (11 ngày cờ LPI; 1 token rug pull có nhãn; 23 đợt P&D): chỉ mô tả, không suy luận thống kê.
+- Mẫu nhỏ (11 ngày cờ LPI; 1 token rug pull có nhãn; 17 đợt P&D): chỉ mô tả, không suy luận thống kê.
 - Nến giờ thưa ảnh hưởng RSI và trung bình volume P&D (xem 4.3). Nhãn P&D đầu cửa sổ dùng RSI và volume tham chiếu của giai đoạn trước cutoff (không phải rò rỉ).
 - Nhãn kết cục không phân biệt thao túng với sụp giá theo thị trường chung; cần bằng chứng hành vi (AGENTS.md Mục 12).
 
 ## 6. Câu hỏi mở cho sinh viên
 1. Rug pull: hai ca Base có volume ngày sập lớn mà thiếu nến sau (341.799 và 2.023 USD) có cần kiểm tay bằng explorer để phân loại không? (Quyết định hiện tại: không phải nhãn.)
-2. Cách lùi tìm đáy P&D: giữ theo giờ (26 phát hiện/23 đợt) hay theo 23 nến như tác giả (17)? Cần chọn một cho báo cáo chính, nêu cả hai.
+2. ~~Cách lùi tìm đáy P&D~~ **Đã chốt 02/12 (sinh viên): 23 nến như artifact** (17 đợt); 24 giờ (23 đợt) báo làm độ nhạy.
 3. Có cần chạy `talib.RSI` thật một lần để đối chiếu không?
+
+## 7. Nhóm C (đo false positive cho LPI)
+
+Chạy 2026-12-02: `.venv/bin/python scripts/run_lpi.py --group-c` (chỉ token C, swap `solana_swaps_c/` và `evm_swaps_c/`, ngưỡng giữ nguyên, chỉ train + validation, từ chối test). Ra: `data/interim/indicators/group_c/lpi/` (cùng schema; `tokens.csv` có `swaps_available` và `swap_status`, pool chưa có swap ghi `no_swap_source`, không nên đọc `n_confirmed = 0` của chúng là "đã kiểm chứng và không có"). Lưu ý: file `indicators/lpi/` của A/B vẫn chứa cả các dòng C (đọc từ nến) mà chưa có swap C; không đổi, nên số liệu nhóm C đáng tin là ở thư mục `group_c/`.
+
+| Chuỗi | Split | Token C | Có swap | Có ngày gắn cờ pha 1 (OHLCV) | Xác nhận pha 2 (swap) |
+|---|---|---:|---:|---:|---:|
+| Base | train | 5 | 0 | 0 | 0 |
+| Ethereum | train | 9 | 9 | 0 | 0 |
+| Ethereum | validation | 5 | 5 | 0 | 0 |
+| Solana | train | 9 | 9 | 0 | 0 |
+| Solana | validation | 5 | 5 | 0 | 0 |
+| Tổng | | 33 | 28 | 0 | 0 |
+
+- Không token C nào bị gắn cờ LPI pha 1 (kể cả ở mọi giá trị trong lưới độ nhạy), nên pha 2 không có gì để xác nhận. Pool thiếu swap: Base 5/5 (Blockscout Base 503); chúng cũng không có ngày gắn cờ nên chưa làm mất ca nào. Ethereum đủ swap từ tối 02/12 (chạy lại, kết quả không đổi).
+- Pha 1 dùng volume USD từ nến (không phụ thuộc quote); pha 2 dùng `buy_ratio` theo lượng quote và loại ngày lẫn nhiều quote (`mixed_quote`), nên không phụ thuộc SOL/USDC/WETH.
+- Nhóm C không tính vào chỉ số chính; mẫu 33 token chỉ để đo false positive (RQ4). Dùng từ "dấu hiệu", không kết luận lừa đảo.

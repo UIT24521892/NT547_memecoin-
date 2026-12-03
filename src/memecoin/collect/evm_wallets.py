@@ -1,0 +1,138 @@
+"""Thu lịch sử ví EVM qua Blockscout cho hai feature: số token creator đã tạo (serial deployer) và ví mới (fresh).
+
+Module làm gì:
+1. Creator: đọc danh sách giao dịch (`txlist`) và lệnh chuyển ERC-20 (`tokentx`) của ví creator đến HẾT ngày
+   cutoff, đếm contract ví đó đã tạo trực tiếp và số lần gọi cùng launcher/factory với cùng hàm đã tạo token này.
+2. Ví mới: với các holder lớn tại cutoff, lấy thời điểm hoạt động ĐẦU TIÊN của địa chỉ trên chuỗi (giao dịch
+   thường, giao dịch nội bộ, lệnh chuyển ERC-20; mỗi loại 1 lần gọi, sắp tăng dần, lấy 1 dòng).
+
+Vì sao cần: paper chính §5.1.1 (trang 3938, PDF 9) coi ví "không có lịch sử trước đó" nắm > 30% cung là dấu hiệu
+che giấu sở hữu; Cernera et al. (USENIX Sec 2023, §6) cho thấy một ít địa chỉ tạo rất nhiều token (token spammer).
+
+Quy tắc thời điểm: dữ liệu creator chỉ lấy tới block cuối của ngày cutoff (`endblock`) và lọc lại theo
+`timeStamp`; thời điểm đầu tiên của ví là sự kiện quá khứ (bản ghi sớm nhất), không phải trạng thái hiện tại.
+Mọi lời gọi đi qua `HttpClient` (cache + retry + rate limit), chạy lại offline được.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from .evm import EvmReader, as_int
+from .http import CollectionError
+
+FIRST_ACTIVITY_ACTIONS = ("txlist", "txlistinternal", "tokentx")
+
+
+def account_rows(reader: EvmReader, action: str, address: str, *, sort: str = "asc", page: int = 1,
+                 offset: int = 1, end_block: int | None = None) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Một trang của module `account` Blockscout (txlist / txlistinternal / tokentx). Trả (dòng, thông tin).
+
+    "No transactions found" (status 0, result rỗng) là kết quả hợp lệ: ví chưa có bản ghi loại đó.
+    """
+    params: dict[str, Any] = {"module": "account", "action": action, "address": address.lower(), "sort": sort,
+                              "page": page, "offset": offset, "apikey": reader.key}
+    if end_block is not None:
+        params.update(startblock=0, endblock=end_block)
+    response = reader.client.request("GET", reader.url, params=params)
+    result = response.data.get("result")
+    if not isinstance(result, list):
+        raise CollectionError(f"Blockscout {action} không trả danh sách; raw={response.raw_ref}")
+    return result, {"raw_ref": response.raw_ref, "collected_at": response.collected_at,
+                    "status": str(response.data.get("status")), "message": str(response.data.get("message") or "")}
+
+
+def first_activity(reader: EvmReader, address: str) -> dict[str, Any]:
+    """Thời điểm (Unix) bản ghi sớm nhất của địa chỉ theo từng nguồn và nhỏ nhất của cả ba.
+
+    Ba nguồn vì ví mới có thể chỉ NHẬN token (không gửi giao dịch nào) hoặc chỉ nhận ETH qua giao dịch nội bộ.
+    Blockscout trả status "2" cho `txlistinternal` khi còn khối chưa xử lý xong: ghi lại ở `notes`.
+    Chưa xét NFT (ERC-721/1155): ví chỉ có lịch sử NFT sẽ bị coi là "mới" hơn thực tế (hạn chế đã biết).
+    """
+    out: dict[str, Any] = {"address": address.lower(), "notes": [], "raw_refs": [], "calls": 0}
+    times = []
+    for action in FIRST_ACTIVITY_ACTIONS:
+        rows, info = account_rows(reader, action, address, sort="asc", offset=1)
+        out["calls"] += 1
+        out["raw_refs"].append(info["raw_ref"])
+        if info["status"] not in ("0", "1"):
+            out["notes"].append(f"{action}:status{info['status']}:{info['message'][:60]}")
+        stamps = [as_int(r["timeStamp"]) for r in rows if r.get("timeStamp")]
+        value = min(stamps) if stamps else None
+        out[f"first_{action}_ts"] = value
+        if value is not None:
+            times.append(value)
+    out["first_activity_ts"] = min(times) if times else None
+    return out
+
+
+def paged_rows(reader: EvmReader, action: str, address: str, end_block: int, end_ts: int, *,
+               page_size: int, max_pages: int) -> dict[str, Any]:
+    """Mọi dòng `action` của địa chỉ tới `end_block`, sắp tăng dần, tối đa `max_pages` trang.
+
+    Dòng có `timeStamp` >= `end_ts` (sau cutoff) bị bỏ và đếm. Hết `max_pages` mà trang cuối vẫn đầy thì
+    `complete=False`: ví hoạt động quá nhiều, số đếm chỉ là cận dưới.
+    """
+    rows: list[dict[str, Any]] = []
+    refs: list[str] = []
+    after = calls = 0
+    complete = False
+    for page in range(1, max_pages + 1):
+        batch, info = account_rows(reader, action, address, sort="asc", page=page, offset=page_size,
+                                   end_block=end_block)
+        calls += 1
+        refs.append(info["raw_ref"])
+        for row in batch:
+            if as_int(row.get("timeStamp") or 0) >= end_ts:
+                after += 1
+            else:
+                rows.append(row)
+        if len(batch) < page_size:
+            complete = True
+            break
+    return {"rows": rows, "complete": complete, "calls": calls, "after_cutoff_dropped": after, "raw_refs": refs}
+
+
+def _selector(tx: dict[str, Any]) -> str:
+    """4 byte đầu của input (hàm được gọi); input rỗng → '0x'."""
+    return str(tx.get("input") or "0x").lower()[:10]
+
+
+def _ok(tx: dict[str, Any]) -> bool:
+    return str(tx.get("isError", "0")) == "0" and str(tx.get("txreceipt_status", "1")) in ("1", "")
+
+
+def summarize_creator(txs: list[dict[str, Any]], token_txs: list[dict[str, Any]], token: str, creation_tx: str,
+                      end_ts: int) -> dict[str, Any]:
+    """Đếm contract/token creator đã tạo đến hết ngày cutoff (hàm thuần, test được không cần mạng).
+
+    - `direct`: giao dịch tạo contract thành công (to rỗng, có `contractAddress`).
+    - `launcher`: nếu token này được tạo qua contract khác, các giao dịch thành công gửi tới CÙNG địa chỉ đó với
+      CÙNG hàm (4 byte đầu input) như giao dịch đã tạo token này; mỗi lần gọi coi như tạo một token (xấp xỉ).
+    - Token đã xác minh (cận dưới): contract tạo trực tiếp có xuất hiện trong `tokentx` của creator ≤ cutoff.
+    `other_*_ts`: thời điểm các token/contract KHÁC token này, đều < `end_ts`.
+    """
+    token, creation_tx = token.lower(), (creation_tx or "").lower()
+    txs = [t for t in txs if as_int(t.get("timeStamp") or 0) < end_ts]
+    token_contracts = {str(t.get("contractAddress", "")).lower() for t in token_txs
+                       if as_int(t.get("timeStamp") or 0) < end_ts}
+    self_tx = next((t for t in txs if str(t.get("hash", "")).lower() == creation_tx), None)
+    direct = [(str(t["contractAddress"]).lower(), as_int(t["timeStamp"]), str(t.get("hash", "")).lower()) for t in txs
+              if not t.get("to") and t.get("contractAddress") and _ok(t)]
+    route, launcher_to, method = "unknown", None, None
+    launcher: list[tuple[str, int]] = []
+    if self_tx is not None:
+        if str(self_tx.get("contractAddress") or "").lower() == token:
+            route = "direct"
+        else:
+            route, launcher_to, method = "launcher", str(self_tx.get("to") or "").lower(), _selector(self_tx)
+            launcher = [(str(t.get("hash", "")).lower(), as_int(t["timeStamp"])) for t in txs
+                        if str(t.get("to") or "").lower() == launcher_to and _selector(t) == method and _ok(t)]
+    other_direct = [(a, ts) for a, ts, h in direct if a != token and h != creation_tx]
+    other_launcher = [ts for h, ts in launcher if h != creation_tx]
+    other_tokens = [ts for a, ts in other_direct if a in token_contracts] + other_launcher
+    other_contracts = [ts for _, ts in other_direct] + other_launcher
+    return {"route": route, "self_tx_found": self_tx is not None, "launcher_to": launcher_to, "launcher_method": method,
+            "self_creation_ts": as_int(self_tx["timeStamp"]) if self_tx else None,
+            "n_direct_contracts": len(direct), "n_direct_tokens_verified": sum(a in token_contracts for a, _, _ in direct),
+            "n_launcher_calls": len(launcher), "self_in_tokentx": token in token_contracts,
+            "other_token_ts": sorted(other_tokens), "other_contract_ts": sorted(other_contracts)}

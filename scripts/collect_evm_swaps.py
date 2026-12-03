@@ -4,6 +4,10 @@ Chạy thử Base (tuần tự, 2 pool):
     .venv/bin/python scripts/collect_evm_swaps.py --chain base --limit-tokens 2
 Chạy lại không gọi mạng (từ cache):  thêm --offline
 Thêm dải ngày (vd. ngày bị gắn cờ):  --extra-ranges file.csv  (cột pool_address,start,end; ngày UTC gồm hai đầu)
+Nhóm C (token tham chiếu, chỉ đo false positive; sinh viên quyết định 2026-12-02):  --group-c
+    đọc data/interim/task2/screening/group_c/selected_c.csv, ghi data/interim/evm_swaps_c/<chain>/ (không đụng A/B).
+    Quote token lấy từ cache GeckoTerminal `token_pools` (gọi mạng nếu chưa có); số chữ số thập phân của quote
+    đọc qua Blockscout (pool C có thể ghép USDC 6 chữ số, A/B chỉ có WETH/ETH 18 chữ số).
 
 Đầu ra: data/interim/evm_swaps/<chain>/{swaps.csv,pools.csv,report.json,pools/<pool>.csv|.json}.
 Raw HTTP ở data/raw/<ngày>/blockscout*/ (chỉ ghi thêm). Không đọc/in key.
@@ -24,7 +28,8 @@ sys.path.insert(0, str(ROOT / "src"))
 from memecoin.collect.common import load_config, utc_now, write_csv, write_json  # noqa: E402
 from memecoin.collect.evm import EvmReader  # noqa: E402
 from memecoin.collect.evm_swaps import (FIELDS, POOL_FIELDS, collect_pool, default_ranges, load_pools,  # noqa: E402
-                                        merge_ranges, protocol_of)
+                                        merge_ranges, protocol_of, token_decimals)
+from memecoin.collect.group_c import group_c_evm_pools  # noqa: E402
 from memecoin.collect.http import CollectionError, HttpClient  # noqa: E402
 
 CREDITS_PER_CALL = 20  # Blockscout, đo 2026-11-13 (dashboard); chỉ là ước tính
@@ -46,6 +51,25 @@ def pool_meta(chain: str, pool: dict[str, str], stamp: list[str]) -> dict[str, s
             "dex": pool["dex"], "version": pool["version"], "split": pool["split"],
             "selected_group": pool["selected_group"], "cutoff": pool["cutoff"], "ranges": ";".join(stamp)}
 
+def gecko_quote_lookup(chain: str, offline: bool):
+    """Hàm `quote_of(row)` cho nhóm C: quote token của đúng pool trong `token_pools` GeckoTerminal (dùng cache)."""
+    from memecoin.collect.ohlcv import GeckoTerminal
+    gcfg = load_config("chains.yaml")["common"]["ohlcv"]
+    gecko = GeckoTerminal(HttpClient(ROOT, "geckoterminal", gcfg["max_requests_per_minute"] / 60,
+                                     offline=offline, max_requests=100), gcfg)
+
+    def quote_of(row: dict[str, str]) -> str:
+        for p in gecko.token_pools(chain, row["token_address"]).data.get("data", []):
+            if p["attributes"]["address"].lower() == row["pool_address"].lower():
+                rel = p["relationships"]
+                base = rel["base_token"]["data"]["id"].split("_", 1)[1].lower()
+                if base != row["token_address"].lower():
+                    raise CollectionError(f"Pool {row['pool_address']}: base token GeckoTerminal khác token C.")
+                return rel["quote_token"]["data"]["id"].split("_", 1)[1]
+        raise CollectionError(f"Không thấy pool {row['pool_address']} trong token_pools của {row['token_address']}.")
+    return quote_of
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--chain", choices=["ethereum", "base"], required=True)
@@ -64,6 +88,8 @@ def main() -> int:
     parser.add_argument("--max-attempts", type=int, default=4)
     parser.add_argument("--max-requests", type=int, default=20000)
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--group-c", action="store_true",
+                        help="Thu nhóm C (selected_c.csv), mặc định ghi data/interim/evm_swaps_c/<chain>/")
     args = parser.parse_args()
     from dotenv import load_dotenv
     load_dotenv(ROOT / ".env", override=False)
@@ -79,7 +105,8 @@ def main() -> int:
     reader = EvmReader(args.chain, client, chain_cfg, logs_config=logs)
 
     chunk = args.chunk_blocks if args.chunk_blocks is not None else (3600 if args.chain == "ethereum" else None)
-    pools = load_pools(args.chain)
+    pools = group_c_evm_pools(args.chain, gecko_quote_lookup(args.chain, args.offline)) if args.group_c \
+        else load_pools(args.chain)
     if args.protocols:
         wanted = set(args.protocols.split(","))
         pools = [p for p in pools if protocol_of(p) in wanted]
@@ -89,7 +116,7 @@ def main() -> int:
     if args.limit_tokens:
         pools = pools[: args.limit_tokens]
     extra = read_extra(args.extra_ranges)
-    out = args.output or ROOT / f"data/interim/evm_swaps/{args.chain}"
+    out = args.output or ROOT / f"data/interim/{'evm_swaps_c' if args.group_c else 'evm_swaps'}/{args.chain}"
     (out / "pools").mkdir(parents=True, exist_ok=True)
 
     if args.count_only:
@@ -130,13 +157,16 @@ def main() -> int:
         before = client.network_requests
         t0 = time.monotonic()
         try:
+            if args.group_c:   # A/B giữ mặc định 18 chữ số (WETH/ETH); C đọc thật vì có pool ghép USDC
+                pool = dict(pool, quote_decimals=token_decimals(reader, pool["quote_token"]))
             swaps, report, _ = collect_pool(reader, pool, chain_cfg, ranges, cap, chunk_blocks=chunk)
         except CollectionError as exc:
             print(f"[{index}/{len(pools)}] LỖI {pool_id[:12]}: {exc} (chạy lại sẽ đọc tiếp từ cache)", flush=True)
             pool_rows.append(pool_meta(args.chain, pool, stamp)
                              | {"complete": False, "stop_reason": f"error: {str(exc)[:100]}"})
             continue
-        report.update(cap=cap, network_requests=client.network_requests - before,
+        report.update(cap=cap, quote_token=pool["quote_token"], quote_decimals=pool.get("quote_decimals", 18),
+                      network_requests=client.network_requests - before,
                       seconds=round(time.monotonic() - t0, 2), collected_at=utc_now())
         write_csv(csv_path, swaps, FIELDS)
         write_json(done, report)

@@ -5,6 +5,11 @@ Ghi vào data/interim/indicators/wash_trading/: events.csv, flagged_days.csv,
 summary_by_token.csv, summary_by_chain.csv, recurrence.csv, sensitivity.csv, run_meta.json.
 
 Cách chạy: .venv/bin/python scripts/run_wash_trading.py [--splits train validation]
+
+Nhóm C (token hợp lệ tham chiếu, chỉ đo false positive, không tính vào chỉ số chính):
+    .venv/bin/python scripts/run_wash_trading.py --group-c
+đọc selected_c.csv + nến group_c + swap *_c, ghi vào data/interim/indicators/group_c/wash_trading/
+(cùng schema; cột `status` cho biết pool có swap hay không). Không đụng kết quả A/B.
 """
 from __future__ import annotations
 
@@ -26,6 +31,7 @@ from memecoin.indicators import wash_trading as wt  # noqa: E402
 
 INTERIM = ROOT / "data" / "interim"
 CHAINS = ["ethereum", "base", "solana"]
+GROUP_C = False  # bật bằng --group-c: đổi nguồn danh sách token, nến và thư mục swap sang nhóm C
 PINNED: dict[str, dict] = {}  # tệp đầu vào đã đọc: số dòng, mtime, sha256
 SWAP_COLS = ["chain", "pool_address", "block_time", "trader", "side", "amount_quote", "amount_usd"]
 
@@ -41,8 +47,15 @@ def read_pinned(f: Path, **kw) -> pd.DataFrame:
 
 
 def load_selection(splits: list[str]) -> pd.DataFrame:
-    """Token A/B đã chọn của 3 chuỗi, lọc theo split (nhóm C không dùng ở đây)."""
+    """Token A/B đã chọn của 3 chuỗi, lọc theo split (hoặc nhóm C nếu GROUP_C)."""
     parts, files = [], []
+    if GROUP_C:
+        f = INTERIM / "task2" / "screening" / "group_c" / "selected_c.csv"
+        d = read_pinned(f, dtype=str)
+        sel = d[(d["selected_group"] == "C") & d["split"].isin(splits)].copy()
+        sel["cutoff"] = pd.to_datetime(sel["cutoff"], utc=True)
+        sel.attrs["files"] = [str(f.relative_to(ROOT))]
+        return sel.reset_index(drop=True)
     for c in CHAINS:
         f = INTERIM / "task2" / "screening" / c / "selected.csv"
         files.append(f)
@@ -58,10 +71,10 @@ def load_ohlcv(sel: pd.DataFrame) -> tuple[pd.DataFrame, list[str]]:
     """Nến ngày của các pool đã chọn, cắt as-of theo cutoff của từng token."""
     parts, files = [], []
     for c in CHAINS:
-        f = INTERIM / "task2" / "screening" / c / "ohlcv_day.csv"
+        f = INTERIM / "task2" / "screening" / ("group_c" if GROUP_C else c) / "ohlcv_day.csv"
         files.append(str(f.relative_to(ROOT)))
         d = read_pinned(f, usecols=["chain", "pool_address", "ts", "close", "volume_usd"])
-        parts.append(d[d["pool_address"].isin(sel.loc[sel["chain"] == c, "pool_address"])])
+        parts.append(d[((d["chain"] == c) | (not GROUP_C)) & d["pool_address"].isin(sel.loc[sel["chain"] == c, "pool_address"])])
     d = pd.concat(parts, ignore_index=True)
     # as-of qua cửa vào đã test (apply_cutoffs): lọc rồi assert lại
     return wt.apply_cutoffs(d, "ts", sel.set_index("pool_address")["cutoff"]), files
@@ -74,14 +87,16 @@ def _days(first: pd.Timestamp, last_excl: pd.Timestamp) -> list[pd.Timestamp]:
 def load_swaps(sel: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, list[str]]:
     """Swap, bảng trạng thái từng pool, và bảng (pool, ngày) có swap đầy đủ."""
     swaps, cover, files = [], [], []
-    man_f = INTERIM / "solana_swaps" / "manifest.csv"
+    sol_dir = INTERIM / ("solana_swaps_c" if GROUP_C else "solana_swaps")
+    evm_dir = INTERIM / ("evm_swaps_c" if GROUP_C else "evm_swaps")
+    man_f = sol_dir / "manifest.csv"
     man = read_pinned(man_f).set_index("pool_address")
     files.append(str(man_f.relative_to(ROOT)))
     for r in sel.itertuples():
         cut = r.cutoff
         rec = {"pool_address": r.pool_address, "days": [], "status": "no_swap_file"}
         if r.chain == "solana":
-            f = INTERIM / "solana_swaps" / f"{r.pool_address}.csv"
+            f = sol_dir / f"{r.pool_address}.csv"
             if f.exists() and r.pool_address in man.index:
                 m = man.loc[r.pool_address]
                 s = read_pinned(f)
@@ -101,7 +116,7 @@ def load_swaps(sel: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFr
                     rec["status"] = "partial_covered_days_only"
                 rec["days"] = _days(first, last)
         else:
-            base = INTERIM / "evm_swaps" / r.chain / "pools" / r.pool_address
+            base = evm_dir / r.chain / "pools" / r.pool_address
             fj, fc = base.with_suffix(".json"), base.with_suffix(".csv")
             if fj.exists() and fc.exists():
                 meta = json.loads(fj.read_text())
@@ -131,8 +146,13 @@ def load_swaps(sel: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFr
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--splits", nargs="+", default=["train", "validation"])
-    ap.add_argument("--out", default=str(INTERIM / "indicators" / "wash_trading"))
+    ap.add_argument("--group-c", action="store_true", help="chạy cho nhóm C (đo false positive), ghi vào indicators/group_c/")
+    ap.add_argument("--out", default=None)
     a = ap.parse_args()
+    global GROUP_C
+    GROUP_C = a.group_c
+    if a.out is None:
+        a.out = str(INTERIM / "indicators" / ("group_c" if GROUP_C else "") / "wash_trading")
     if "test" in a.splits:
         sys.exit("Không chạy tập test ở giai đoạn này (test chỉ chạy một lần cuối).")
     out = Path(a.out)

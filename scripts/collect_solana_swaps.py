@@ -10,6 +10,9 @@ Trước 20/11 trần đếm mọi giao dịch và đọc từ đầu cửa sổ
 (chiều đọc không đổi kết quả), token chạm trần theo cách cũ được thu lại. Bản cũ:
 `data/interim/solana_swaps_v1_asc_2026-11-19/`.
 Ước tính credit: ~10 credit/lần gọi gTFA (chưa xác minh riêng).
+Nhóm C (token tham chiếu, chỉ đo false positive; sinh viên quyết định 2026-12-02): `--group-c` đọc
+`data/interim/task2/screening/group_c/selected_c.csv` và ghi `data/interim/solana_swaps_c/` (không đụng A/B),
+cùng cửa sổ, cùng trần, cùng chiều đọc như A/B.
 """
 from __future__ import annotations
 
@@ -26,6 +29,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 from memecoin.collect.http import CollectionError, HttpClient  # noqa: E402
 from memecoin.collect.solana import HeliusReader  # noqa: E402
+from memecoin.collect.group_c import load_group_c  # noqa: E402
 from memecoin.collect.solana_swaps import FIELDS, SKIP_REASONS, decode_swap  # noqa: E402
 
 CREDITS_PER_CALL = 10   # ước tính, chưa xác minh
@@ -37,7 +41,9 @@ def load_dotenv_if_needed() -> None:
     load_dotenv(ROOT / ".env", override=False)
 
 
-def pick_tokens(limit: int, splits: tuple[str, ...]) -> list[dict[str, str]]:
+def pick_tokens(limit: int, splits: tuple[str, ...], group_c: bool = False) -> list[dict[str, str]]:
+    if group_c:   # cùng thứ tự `order` của bước chọn C (xáo bằng seed), không theo kết quả nào
+        return load_group_c("solana", ROOT, splits)[:limit]
     path = ROOT / "data/interim/task2/screening/solana/selected.csv"
     rows = [r for r in csv.DictReader(path.open(encoding="utf-8")) if r["selected_group"] and r["split"] in splits]
     rows.sort(key=lambda r: int(r["order"]))   # thứ tự xáo ngẫu nhiên của bước sàng lọc, không theo kết quả nào
@@ -61,6 +67,8 @@ def main() -> int:
     ap.add_argument("--force", action="store_true", help="thu lại cả token đã đủ cửa sổ")
     ap.add_argument("--pool", nargs="+", default=[],
                     help="chỉ chạy các pool này (vd. giải mã lại từ cache sau khi sửa bộ đọc); dùng kèm --force")
+    ap.add_argument("--group-c", action="store_true",
+                    help="thu nhóm C (selected_c.csv), ghi data/interim/solana_swaps_c/")
     args = ap.parse_args()
     load_dotenv_if_needed()
     full_config = yaml.safe_load((ROOT / "configs/chains.yaml").read_text(encoding="utf-8"))
@@ -69,7 +77,7 @@ def main() -> int:
     client = HttpClient(ROOT, "helius", config["rpc"]["max_requests_per_second"], max_requests=args.max_requests,
                         secrets=(os.environ.get("HELIUS_API_KEY", ""),))
     helius = HeliusReader(client, config)
-    out_dir = ROOT / "data/interim/solana_swaps"
+    out_dir = ROOT / ("data/interim/solana_swaps_c" if args.group_c else "data/interim/solana_swaps")
     out_dir.mkdir(parents=True, exist_ok=True)
     manifest_path = out_dir / "manifest.csv"
     mfields = ["token_address", "pool_address", "split", "cutoff", "window_start", "window_end_exclusive",
@@ -79,7 +87,7 @@ def main() -> int:
     done: dict[str, dict] = {}
     if manifest_path.exists():
         done = {r["pool_address"]: r for r in csv.DictReader(manifest_path.open(encoding="utf-8"))}
-    tokens = pick_tokens(args.skip + args.limit, tuple(args.splits))[args.skip:]
+    tokens = pick_tokens(args.skip + args.limit, tuple(args.splits), args.group_c)[args.skip:]
     if args.pool:
         tokens = [t for t in tokens if t["pool_address"] in set(args.pool)]
     spent = 0

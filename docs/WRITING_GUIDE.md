@@ -54,7 +54,7 @@ Skill không có mục **Limitations** và **Ethics**; đồ án bắt buộc c�
 
 ## 5. Mục bắt buộc ngoài skill
 
-- **Limitations** (đã biết tới 2026-11-13, bổ sung dần): Solana chỉ phủ token tốt nghiệp pump.fun; mỗi token 1 pool; OHLCV miễn phí chỉ 180 ngày; Base quét 20 ngày chọn ngẫu nhiên; cutoff ở ngày giao dịch đầy đủ thứ 7 nên token chết sớm nhất bị loại (LOG 2026-11-12); chỉ nhận token còn hoạt động tại cutoff (volume TB 7 ngày ≥ $1.000, PLAN sửa 13/11) nên kết quả RQ2 chỉ áp cho token đã sống qua tuần đầu; trần 10.000 swap/token; trader là địa chỉ, không phải người.
+- **Limitations** (đã biết tới 2026-11-13, bổ sung dần): Solana chỉ phủ token tốt nghiệp pump.fun; mỗi token 1 pool; OHLCV miễn phí chỉ 180 ngày; Base quét 20 ngày chọn ngẫu nhiên; cutoff ở ngày giao dịch đầy đủ thứ 7 nên token chết sớm nhất bị loại (LOG 2026-11-12); chỉ nhận token còn hoạt động tại cutoff (volume TB 7 ngày ≥ $1.000, PLAN sửa 13/11) nên kết quả RQ2 chỉ áp cho token đã sống qua tuần đầu; trần 50.000 swap thật/token, đọc từ cutoff lùi về (PLAN 4.3 sửa 20/11); trader là địa chỉ, không phải người.
 - **Ethics:** chỉ đọc dữ liệu công khai, không giao dịch, không gắn ví với danh tính, kết quả là dấu hiệu rủi ro.
 - **Reproducibility:** lệnh chạy lại, seed, phiên bản thư viện, ngày thu dữ liệu.
 

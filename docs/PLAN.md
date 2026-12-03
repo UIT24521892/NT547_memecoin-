@@ -135,7 +135,7 @@ Nguồn kiểm tra: `MEMORY.md` Mục 4 và [API_DOC_EVIDENCE_2026-10-01.md](ref
 | Creator | Blockscout (tx tạo contract) | Blockscout (sửa 18/11), như Ethereum | Tự suy từ giao dịch tạo mint: **chưa thử** |
 | Holder tại cutoff | Dựng lại từ log `Transfer` | Như Ethereum (qua Blockscout, sửa 18/11) | **Khó:** chỉ dựng được từ các giao dịch đã thu, có thể thiếu |
 | Cờ contract | Mã nguồn verified; GoPlus (2026-10-01) phản ánh hiện tại nên **không** làm feature quá khứ | Như Ethereum | Authority hiện tại có cùng vấn đề; GoPlus cho Solana chưa xác minh |
-| Thanh khoản | Log `Mint/Burn/Sync` với pool kiểu V2; pool V3, V4 xử lý riêng | Như Ethereum; thêm Aerodrome | Tự suy từ số dư pool: **chưa thử** |
+| Thanh khoản | Log `Mint/Burn/Sync` với pool kiểu V2; pool V3, V4 xử lý riêng (sửa 01/12: dự trữ ảo từ log `Swap`) | Như Ethereum; thêm Aerodrome | Tự suy từ số dư pool (sửa 01/12: số dư hai kho PumpSwap trong giao dịch đã thu, sinh viên đồng ý) |
 
 Mọi con số dRPC và Helius ở trên đo trên vài chục lần gọi; phải đo lại khi chạy cả tập. Collector Base phải chịu được dải 100 block (chia nhỏ, lưu tiến độ để chạy tiếp sau khi dừng).
 
@@ -184,7 +184,7 @@ Rủi ro: ví trả phí giao dịch chưa chắc là người giao dịch; bot 
 | dRPC đổi giới hạn hoặc hết CU | Cache, lưu tiến độ; giảm số ngày thu swap Base (chỉ ngày bị gắn cờ + 7 ngày trước cutoff); cuối cùng là Base mức 3 (chỉ OHLCV) |
 | Helius hết credit hoặc đổi gói free | Hạ trần giao dịch/token; dự phòng RPC công khai (chậm, ~0,35 lần/giây) |
 | Base có nhiều loại pool | Đọc V2, V3, Aerodrome classic và **Uniswap V4** (thêm 12/11: V4 chiếm ~90% pool mới trên Base). Slipstream ghi là chưa hỗ trợ. Đọc swap V4 là việc mới phải làm |
-| Công thức LPI x·y=k không đúng với pool V3 | Vẫn chạy LPI theo OHLCV + swap; chỉ tính price impact cho pool kiểu V2 |
+| Công thức LPI x·y=k không đúng với pool V3 | Vẫn chạy LPI theo OHLCV + swap; chỉ tính price impact cho pool kiểu V2. **Sửa 01/12 (sinh viên đồng ý):** feature thanh khoản và price impact lệnh 100 USD tính cho cả pool V3/V4 bằng dự trữ ảo (L/√P, L·√P từ log `Swap` đã thu) và pool PumpSwap Solana bằng số dư hai kho của pool (`postTokenBalances`); đây là hướng mở rộng (b). Ghi là xấp xỉ: chỉ đúng khi lệnh không vượt khoảng giá hiện tại (V3/V4). Chi tiết `docs/FEATURES.md` Mục 3.4 |
 | Trễ lịch | Cắt theo thứ tự: LPI pha 2, hướng mở rộng, walk-forward. Không cắt: wash trading, temporal split, kiểm tra thủ công |
 
 ## 8. Lịch và phân công (đề xuất)
@@ -193,10 +193,10 @@ Rủi ro: ví trả phí giao dịch chưa chắc là người giao dịch; bot 
 |---|---|---|
 | 12/11 | Duyệt PLAN này (trễ 4 ngày so với dự kiến 06–08/11) | ✅ đã duyệt |
 | 12–15/11 | DATA_CARD, schema, configs, `pyproject.toml`; đăng ký key; thử tay danh sách token, Helius và cách so số dư Solana | ✋ 15/11 — **xong và duyệt 12/11** ✅ |
-| 16–29/11 | Collector, cache; OHLCV 2 đợt; swap; EDA. **Bắt đầu sớm 12/11 theo yêu cầu sinh viên:** đã chạy kỹ thuật 3 pool, 10.887 nến, 10 swap EVM; **task 1 gộp truy vấn Base đã kiểm thử xong 12/11**; **task 2 (danh sách ứng viên 3 chuỗi) chạy 12/11**, đang sàng lọc chọn A/B (cũng là OHLCV ngày đợt 1). Chưa hoàn tất mẫu 300 token hoặc các cổng sau. **30/11: TRỄ** (không làm việc 22–29/11). Mẫu chốt 186 token (A/B 139, C 47). Đang chạy: swap Ethereum (thu lại 38 pool lỗi), 2 pool Base, OHLCV đợt 2, swap Solana các token còn lại, holder/thanh khoản/creator EVM | ✋ 29/11 — **trễ, đang làm** |
-| 23/11–06/12 | Wash trading, LPI, rule rug/pump & dump, unit test, độ nhạy. **30/11:** code + test + độ nhạy xong cho cả 4 (và công thức AMM), đã qua review độc lập và sửa; kết quả train + validation còn tạm vì swap chưa thu đủ (`docs/INDICATORS_WASH.md`, `docs/INDICATORS_LPI_OUTCOMES.md`). Còn: chạy lại khi swap đủ | ✋ 06/12 — đang làm |
-| 30/11–06/12 | 5 nhóm feature, FEATURES.md, `test_no_leakage`. **30/11:** có bộ thu `Transfer`/`Mint-Burn-Sync`/creator EVM và hàm dựng holder snapshot (thử 7 token); `tests/test_no_leakage.py` đã có cho wash, LPI, rug, pump & dump. **01/12:** chạy đủ 74 token on-chain EVM: 62 dựng được holder snapshot đạt phép kiểm, 6 lệch, 6 không dựng được (LOG 01/12). Chưa có FEATURES.md và code feature | cùng ✋ 06/12 — mới bắt đầu |
-| 07–13/12 | Baseline, rule score, model; chạy test một lần | ✋ 13/12 |
+| 16–29/11 | Collector, cache; OHLCV 2 đợt; swap; EDA. **Bắt đầu sớm 12/11 theo yêu cầu sinh viên:** đã chạy kỹ thuật 3 pool, 10.887 nến, 10 swap EVM; **task 1 gộp truy vấn Base đã kiểm thử xong 12/11**; **task 2 (danh sách ứng viên 3 chuỗi) chạy 12/11**, đang sàng lọc chọn A/B (cũng là OHLCV ngày đợt 1). Chưa hoàn tất mẫu 300 token hoặc các cổng sau. **30/11: TRỄ** (không làm việc 22–29/11). Mẫu chốt 186 token (A/B 139, C 47). Đang chạy: swap Ethereum (thu lại 38 pool lỗi), 2 pool Base, OHLCV đợt 2, swap Solana các token còn lại, holder/thanh khoản/creator EVM | ✋ 29/11 — **đóng 03/12** (sinh viên đồng ý; phần Base còn thiếu do Blockscout 503 để sau) |
+| 23/11–06/12 | Wash trading, LPI, rule rug/pump & dump, unit test, độ nhạy. **30/11:** code + test + độ nhạy xong cho cả 4 (và công thức AMM), đã qua review độc lập và sửa; kết quả train + validation còn tạm vì swap chưa thu đủ (`docs/INDICATORS_WASH.md`, `docs/INDICATORS_LPI_OUTCOMES.md`). Còn: chạy lại khi swap đủ | ✋ 06/12 — **duyệt sớm 03/12** (sinh viên) |
+| 30/11–06/12 | 5 nhóm feature, FEATURES.md, `test_no_leakage`. **30/11:** có bộ thu `Transfer`/`Mint-Burn-Sync`/creator EVM và hàm dựng holder snapshot (thử 7 token); `tests/test_no_leakage.py` đã có cho wash, LPI, rug, pump & dump. **01/12:** chạy đủ 74 token on-chain EVM: holder snapshot `exact` 62, `approx` 5 (lệch ≤ 0,01% tổng cung), `reject` 7 → 67/74 token dùng được (LOG 01/12). **01/12 tối:** `docs/FEATURES.md` bản nháp (chờ duyệt) và code đủ 5 nhóm + test rò rỉ; chưa chạy bảng chính thức. **03/12:** sinh viên duyệt FEATURES.md theo đề xuất (cửa sổ 7/3 ngày, không làm đồ thị ví→ví) | cùng ✋ 06/12 — **duyệt sớm 03/12** |
+| 07–13/12 | Baseline, rule score, model; chạy test một lần. **Bắt đầu sớm 03/12** (sinh viên yêu cầu, trình bày thầy 05/12): chỉ train → validation; test vẫn chạy 1 lần ở cuối | ✋ 13/12 |
 | 10–17/12 | Codebook, lấy mẫu 60–100 ca, gán nhãn, gán lại 20% sau ≥ 3 ngày | ✋ 17/12 |
 | 14–25/12 | Viết báo cáo tiếng Anh, hình, slide | ✋ 25/12 |
 | 26–27/12 | Dự phòng, nộp | |

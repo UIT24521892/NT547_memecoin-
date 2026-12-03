@@ -16,6 +16,14 @@ Quy tắc (PLAN Mục 6 "Cách đọc swap Solana"):
    chiếu GeckoTerminal). Kho dùng authority chung (Raydium) thì KHÔNG suy quote lạ, vì authority đó giữ kho
    của nhiều pool và một giao dịch nhiều chặng sẽ gây nhầm.
 
+Sửa 2026-12-02 (sau kiểm tay 3 giao dịch lệch ví với GeckoTerminal và kiểm nhóm C):
+6. Kho của pool chỉ lấy các tài khoản token nằm trong LỆNH có `pool_address` (lệnh chưa parse có ít tài khoản
+   nhất chứa pool). Lý do: authority Raydium giữ kho của nhiều pool; ở giao dịch nhiều chặng, cộng theo owner
+   sẽ gộp chân quote của pool khác. Không tìm được lệnh như vậy thì giữ cách cộng theo owner cũ.
+7. Ví khớp lượng mà là địa chỉ PDA (nằm ngoài đường cong ed25519, không thể ký) thì KHÔNG phải người giao dịch:
+   đó là authority/kho của pool khác mà bot đi qua (ví dụ Meteora Pool Authority `HLnpSz9h…` trong vòng
+   arbitrage). Khi đó lấy ví trả phí và ghi `route_signer_assumed`.
+
 Lượng dùng số nguyên raw rồi đổi sang chuỗi thập phân, không qua float. `amount_usd` luôn để trống
 (chưa có giá quy đổi theo thời điểm; sẽ điền khi ghép với OHLCV) và `usd_method` ghi `not_computed`.
 """
@@ -103,14 +111,16 @@ def decode_swap(tx: dict[str, Any], pool_address: str, token_mint: str,
 
     # PumpSwap: kho nằm dưới owner = địa chỉ pool. Raydium: owner là authority chung -> lấy ví giữ nhiều nhất.
     pool_owner = pool_address if pool_address in meme_delta else max(meme_held, key=lambda o: meme_held[o])
-    pool_meme = meme_delta.get(pool_owner, 0)
+    # Quy tắc 6: chỉ các kho của pool_owner nằm trong lệnh có pool_address (None = không xác định được).
+    vaults = _scoped_vaults(tx, pool_address, pool_owner, token_mint)
+    pool_meme = meme_delta.get(pool_owner, 0) if vaults is None else _indices_delta(tx, token_mint, vaults)
     if pool_meme == 0:
         return DecodeResult(None, "pool_meme_unchanged")
 
     quote_mint, pool_quote, quote_dec = "", 0, 0
     for candidate in quote_mints:
         q_delta, _, dec = token_deltas(tx, candidate)
-        change = q_delta.get(pool_owner, 0)
+        change = q_delta.get(pool_owner, 0) if vaults is None else _indices_delta(tx, candidate, vaults)
         if change:
             quote_mint, pool_quote, quote_dec = candidate, change, dec
             break
@@ -154,13 +164,90 @@ def _find_trader(tx: dict[str, Any], meme_delta: dict[str, int], pool_owner: str
     exact_signed = [o for o in exact if o in signed]
     if len(exact_signed) == 1:
         return exact_signed[0], "exact_signer"
-    if len(exact) == 1:
-        return exact[0], "exact_not_signer"
+    # Quy tắc 7: PDA không thể ký nên không phải người giao dịch (authority/kho của pool khác trên đường đi).
+    exact_wallets = [o for o in exact if is_on_curve(o)]
     payer = signers(tx)[:1]
+    if len(exact_wallets) == 1:
+        return exact_wallets[0], "exact_not_signer"
+    if exact and not exact_wallets and payer:
+        return payer[0], "route_signer_assumed"
     if payer:
         # Aggregator/ví trung gian: meme đi qua nhiều ví nên không có ví khớp tuyệt đối.
         return payer[0], "fee_payer_assumed"
     return "", "unclear"
+
+
+def _instruction_accounts(tx: dict[str, Any]) -> list[list[str]]:
+    """Danh sách tài khoản của mọi lệnh CHƯA parse (lệnh ngoài + lệnh trong). Lệnh đã parse (spl-token,
+    system) không có trường `accounts` nên bị bỏ qua."""
+    out: list[list[str]] = []
+    instructions = list(tx["transaction"]["message"]["instructions"])
+    for inner in tx["meta"].get("innerInstructions") or []:
+        instructions.extend(inner["instructions"])
+    for ins in instructions:
+        accounts = ins.get("accounts")
+        if isinstance(accounts, list):
+            out.append([a["pubkey"] if isinstance(a, dict) else a for a in accounts])
+    return out
+
+
+def _scoped_vaults(tx: dict[str, Any], pool_address: str, pool_owner: str, token_mint: str) -> set[int] | None:
+    """accountIndex các kho của `pool_owner` nằm trong lệnh có ít tài khoản nhất chứa `pool_address`.
+    Trả None nếu không có lệnh nào như vậy hoặc lệnh đó không chứa kho meme (giữ cách cũ, không đoán)."""
+    candidates = [acc for acc in _instruction_accounts(tx) if pool_address in acc]
+    if not candidates:
+        return None
+    scope = set(min(candidates, key=len))
+    keys = account_keys(tx)
+    vaults, has_meme = set(), False
+    for kind in ("preTokenBalances", "postTokenBalances"):
+        for row in tx["meta"].get(kind) or []:
+            idx = row["accountIndex"]
+            if row.get("owner") == pool_owner and idx < len(keys) and keys[idx] in scope:
+                vaults.add(idx)
+                has_meme = has_meme or row["mint"] == token_mint
+    return vaults if has_meme else None
+
+
+def _indices_delta(tx: dict[str, Any], mint: str, indices: set[int]) -> int:
+    """Tổng thay đổi raw của `mint` trên các tài khoản `indices`."""
+    before, after = _rows(tx, mint, "preTokenBalances"), _rows(tx, mint, "postTokenBalances")
+    return sum(after.get(i, ("", 0, 0))[1] - before.get(i, ("", 0, 0))[1] for i in indices & (set(before) | set(after)))
+
+
+_B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+_P = 2 ** 255 - 19
+_D = (-121665 * pow(121666, _P - 2, _P)) % _P
+_SQRT_M1 = pow(2, (_P - 1) // 4, _P)
+
+
+def _b58decode(text: str) -> bytes:
+    """Giải mã base58 (bảng chữ của Bitcoin/Solana)."""
+    n = 0
+    for ch in text:
+        n = n * 58 + _B58.index(ch)
+    body = n.to_bytes((n.bit_length() + 7) // 8, "big") if n else b""
+    return b"\x00" * (len(text) - len(text.lstrip("1"))) + body
+
+
+def is_on_curve(address: str) -> bool:
+    """Địa chỉ có phải điểm trên đường cong ed25519 không (ví thường: có; PDA do chương trình quản lý: không).
+    Cùng phép kiểm với `Pubkey::is_on_curve` của Solana: giải nén điểm Edwards từ 32 byte."""
+    try:
+        raw = _b58decode(address)
+    except ValueError:
+        return False
+    if len(raw) != 32:
+        return False
+    y = int.from_bytes(raw, "little") & ((1 << 255) - 1)
+    if y >= _P:
+        return False
+    u, v = (y * y - 1) % _P, (_D * y * y + 1) % _P
+    x2 = u * pow(v, _P - 2, _P) % _P
+    x = pow(x2, (_P + 3) // 8, _P)
+    if (x * x - x2) % _P == 0:
+        return True
+    return (x * _SQRT_M1 * x * _SQRT_M1 - x2) % _P == 0
 
 
 def pool_vault_flows(tx: dict[str, Any], pool_owner: str, token_mint: str, quote_mint: str) -> tuple[int, int]:

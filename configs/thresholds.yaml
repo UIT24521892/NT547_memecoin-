@@ -73,8 +73,9 @@ pump_and_dump:                        # nhãn kết cục, nến giờ
   post_dump_volume_max_ratio: 0.5     # paper_pdf "volume TB sau dump < 50% volume pha pump"
   comparison: ">="                    # artifact_code: mọi ngưỡng pump/dump/RSI dùng >= (và <= cho volume sau dump)
   comparison_pdf: ">"                 # paper_pdf viết ">"; chạy cả hai trong độ nhạy
-  lookback_basis: time                # project_choice: tìm đáy trong 24 GIỜ trước đỉnh theo timestamp vì nến giờ GeckoTerminal thưa
-  lookback_candles_artifact: 23       # artifact_code: lùi 23 NẾN theo vị trí (`lookback_basis: candles`); chạy cả hai trong độ nhạy
+  lookback_basis: candles             # sinh viên chọn 2026-12-02: lùi 23 NẾN theo vị trí như artifact_code, để so được với cách đếm của tác giả;
+                                      # `time` (24 GIỜ theo timestamp) chỉ còn là độ nhạy
+  lookback_candles_artifact: 23       # artifact_code: số nến lùi khi `lookback_basis: candles`
   merge_overlapping_events: true      # project_choice 2026-11-30: gộp các phát hiện chồng khoảng pump→dump thành một đợt
                                       # (mã tác giả đếm lặp vì lệnh nhảy chỉ số trong vòng for không có tác dụng)
   source: paper_pdf
@@ -90,6 +91,35 @@ target:
   severe_crash_min_drop: 0.80         # project_choice: giá đóng cửa thấp nhất <= 20% giá tại cutoff
   sensitivity: [0.70, 0.90]
   include_rug_pull: true
+  # Nhãn biến thể CHỈ để làm độ nhạy (target chính giữ nguyên, sinh viên chốt 2026-12-03; source: project_choice):
+  # dương nếu nhãn chính dương HOẶC có >= 14 ngày lịch liên tiếp không có nến trong cửa sổ nhãn.
+  sensitivity_silent_days: 14
+
+# Tham số của bảng feature (docs/FEATURES.md). Tất cả là project_choice do agent đề xuất 2026-12-01,
+# CHƯA được sinh viên duyệt; không lấy từ paper trừ dòng ghi rõ.
+features:
+  window_days: 7                      # cửa sổ ngắn kết thúc ở cutoff; trùng PLAN 4.3 (thu swap 7 ngày trước cutoff)
+  recent_days: 3                      # cửa sổ "gần đây" cho return, tăng trưởng holder, đổi dự trữ. Đo 2026-12-01 trên train + validation:
+                                      # cutoff cách ngày tạo pool đúng 7 ngày ở 75% token, nên mốc "7 ngày trước" chính là ngày ra mắt
+  min_hourly_returns: 24              # ít hơn số return theo giờ này thì độ biến động để trống (NaN)
+  nakamoto_share_gt: 0.5              # định nghĩa hệ số Nakamoto: số địa chỉ ít nhất nắm > 50%
+  price_impact_buy_usd: 100           # cỡ lệnh mua để đo price impact; AGENTS Mục 7 ("lệnh mua $100")
+  holder_top_k: [1, 10]               # top-10 theo paper_pdf §5.1.1; top-1 theo AGENTS Mục 7
+  trader_top_k: [1, 5]
+  source: project_choice
+  # Ví mới (fresh address), docs/FEATURES.md Mục 3.3. Paper chỉ định nghĩa "wallets with no prior blockchain
+  # history" và ngưỡng > 30% cung (paper_pdf §5.1.1, 3938/PDF 9), KHÔNG cho số ngày hay mốc so sánh → các số dưới là đề xuất.
+  fresh_wallet:
+    top_n: 10                         # đề xuất: xét 10 holder lớn nhất sau khi loại pool/hook/burn/creator/factory/contract tại cutoff
+    anchor: first_receipt             # đề xuất: so hoạt động đầu tiên của ví với lần ĐẦU ví nhận token này (gần nghĩa "no prior history");
+                                      # `cutoff` = so với cutoff (ví có hoạt động đầu tiên trong max_prior_days ngày trước cutoff)
+    max_prior_days: 7                 # đề xuất: ví "mới" nếu hoạt động đầu tiên không sớm hơn 7 ngày trước mốc anchor
+    source: project_choice            # sinh viên đồng ý đề xuất (top 10, mốc lần đầu nhận token, 7 ngày) ngày 2026-12-02
+  # Số token creator đã tạo đến cutoff (serial deployer). Cernera et al. 2023 §6 gọi 1% địa chỉ tạo nhiều token nhất là
+  # "token spammer" (trung bình 51 token ở Ethereum) nhưng không cho ngưỡng tuyệt đối → ngưỡng dưới là đề xuất.
+  creator_deploys:
+    serial_min_other_tokens: 1        # đề xuất: creator đã tạo ≥ 1 token KHÁC trước/đến cutoff thì cờ serial = 1
+    source: project_choice
 
 # Ngưỡng lân cận cho phân tích độ nhạy (AGENTS.md Mục 8)
 sensitivity:
@@ -103,3 +133,98 @@ sensitivity:
   lpi.screening.return_pct_gt: [50, 100, 200]
   lpi.verification.min_buy_ratio: [0.80, 0.90, 0.95]
   lpi.verification.max_unique_traders: [5, 10, 20]
+  features.fresh_wallet.max_prior_days: [1, 7, 30]
+  features.fresh_wallet.anchor: [first_receipt, cutoff]
+  features.creator_deploys.serial_min_other_tokens: [1, 5]
+
+# Risk score và mô hình (docs/MODEL.md). Viết 2026-12-03 [claude]; tất cả là project_choice, CHƯA được sinh viên duyệt,
+# trừ ngưỡng ghi rõ lấy từ paper. Trọng số/ngưỡng cờ đặt TRƯỚC khi xem validation; chỉ ngưỡng "cao" được chọn trên train.
+risk_score:
+  source: project_choice
+  naive_ret_gt: 1.0                   # baseline ngây thơ: vp_ret_total > 1,0 (giá tăng > 100%)
+  medium_cut: 20                      # điểm >= 20 là "trung bình"
+  high_cut_grid: [10, 15, 20, 25, 30, 35, 40, 45, 50, 60]  # ngưỡng "cao" chọn trên train theo F1, rồi cố định
+  # Mỗi cờ: feature, phép so sánh, ngưỡng, trọng số (tổng 100), nhóm feature. Feature thiếu thì cờ không bật.
+  flags:
+    - {id: top10_gt_30, feature: hc_top10_share, op: ">", value: 0.30, weight: 15, group: hc, source: paper_pdf,
+       label: "top-10 holder nắm {v:.0%} cung (> 30%)"}
+    - {id: fresh_top10_gt_30, feature: hc_fresh_top10_share, op: ">", value: 0.30, weight: 10, group: hc, source: paper_pdf,
+       label: "ví mới trong top-10 nắm {v:.0%} cung (> 30%)"}
+    - {id: wash_event, feature: tg_n_wash_event_days, op: ">=", value: 1, weight: 15, group: tg, source: paper_pdf,
+       label: "{v:.0f} ngày wash trading xác minh bằng swap"}
+    - {id: lpi_event, feature: tg_n_lpi_event_days, op: ">=", value: 1, weight: 10, group: tg, source: paper_pdf,
+       label: "{v:.0f} ngày LPI xác minh bằng swap"}
+    - {id: wash_screen, feature: vp_n_wash_screen_days, op: ">=", value: 1, weight: 5, group: vp, source: paper_pdf,
+       label: "{v:.0f} ngày qua sàng lọc wash (volume tăng, giá phẳng)"}
+    - {id: lpi_screen, feature: vp_n_lpi_screen_days, op: ">=", value: 1, weight: 5, group: vp, source: paper_pdf,
+       label: "{v:.0f} ngày qua sàng lọc LPI (giá tăng, volume thấp)"}
+    - {id: drawdown_ge_80, feature: vp_max_drawdown, op: ">=", value: 0.80, weight: 15, group: vp, source: project_choice,
+       label: "đã giảm {v:.0%} từ đỉnh trước cutoff"}
+    - {id: impact_gt_10, feature: lq_price_impact_buy, op: ">", value: 0.10, weight: 10, group: lq, source: project_choice,
+       label: "lệnh mua 100 USD đẩy giá {v:.0%} (thanh khoản mỏng)"}
+    - {id: liquidity_lt_5k, feature: lq_liquidity_usd, op: "<", value: 5000, weight: 5, group: lq, source: project_choice,
+       label: "thanh khoản chỉ {v:,.0f} USD"}
+    - {id: creator_sold, feature: cr_creator_sold_to_pool_share, op: ">", value: 0.05, weight: 5, group: cr, source: project_choice,
+       label: "creator đã bán {v:.0%} cung vào pool"}
+    - {id: creator_sell_7d, feature: cr_creator_sell_share_7d, op: ">", value: 0.05, weight: 5, group: cr, source: project_choice,
+       label: "creator chiếm {v:.0%} volume bán 7 ngày"}
+  # Feature cho LR/GB, gom theo nhóm (RQ3). Cột thiếu hoàn toàn trên train sẽ tự bị bỏ.
+  model_features:
+    vp: [vp_ret_total, vp_ret_3d, vp_log_volume_7d, vp_volume_change_max, vp_volatility_1h_7d, vp_max_drawdown,
+         vp_rsi_at_cutoff, vp_amihud_7d, vp_n_wash_screen_days, vp_n_lpi_screen_days, vp_n_pump_dump_before,
+         vp_missing_day_share]
+    tg: [tg_n_traders_7d, tg_traders_per_kusd, tg_buy_ratio_7d, tg_trader_hhi, tg_two_sided_volume_share,
+         tg_zero_risk_volume_share, tg_top1_volume_share, tg_top5_volume_share, tg_n_wash_event_days, tg_n_lpi_event_days]
+    hc: [hc_top10_share, hc_top1_share, hc_hhi, hc_gini, hc_n_holders, hc_pool_share, hc_holder_growth_3d,
+         hc_fresh_top10_share]
+    lq: [lq_liquidity_usd, lq_price_impact_buy, lq_turnover_7d, lq_reserve_quote_change]
+    cr: [cr_deploy_to_pool_hours, cr_creator_share, cr_creator_outflow_share, cr_creator_sold_to_pool_share,
+         cr_creator_trade_share_7d, cr_creator_sell_share_7d, cr_serial_deployer, cr_via_factory]
+  preprocess:
+    skew_log_abs_gt: 2.0              # cột có |skewness| trên train > ngưỡng thì biến đổi sign*log1p(|x|)
+    clip_z: 5.0                       # sau chuẩn hoá, cắt về [-5, 5]
+    # Sửa theo review độc lập 2026-12-03 (S2), không chọn theo validation: chặn trên theo bách phân vị TRAIN trước log/chuẩn hoá
+    # (2 pool V2 cạn trong train cho 1e33 / 1e20). source: project_choice
+    upper_clip_quantile: {lq_price_impact_buy: 0.95, lq_turnover_7d: 0.95}
+  logistic_regression: {C: 0.3, max_iter: 2000}   # L2; cố định, không tinh chỉnh (n quá nhỏ)
+  gradient_boosting: {n_estimators: 100, max_depth: 2, learning_rate: 0.05, subsample: 0.8, min_samples_leaf: 3}
+  gb_seeds: [101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120]  # 20 seed cố định, không chọn
+  chain_proxy_cols: [cr_via_factory, cr_deploy_to_pool_hours]   # gần như biến giả chuỗi (review F3), dùng cho ablation
+  evaluation: {precision_at_k: [5, 10], n_bootstrap: 1000, cv_blocks: 3}
+  # Cổng đã chốt (PLAN Mục 7, 30/11): script dừng nếu số nhãn tính lại lệch các số này.
+  label_check:
+    total_labeled: 92
+    positives: 25
+    by_chain: {ethereum: [7, 29], base: [5, 21], solana: [13, 42]}
+
+# Rule score bản 2 (scorecard), thiết kế 2026-12-03 SAU KHI đã xem kết quả validation của bản 1; mọi lựa chọn chỉ dùng train
+# (A + B). Không dùng validation để chọn gì; số validation đã được nhìn nhiều lần khi chạy thử (không đổi tham số sau khi thấy). Ngưỡng ứng viên đặt sẵn, không dò liên tục.
+risk_score_v2:
+  source: project_choice
+  min_flagged_train: 5                # cờ phải có >= 5 token mang cờ trên train
+  min_abs_log_lift: 0.2231            # |ln(lift)| >= ln(1,25): lift phải lệch nền ít nhất 25%
+  lift_prior_strength: 2              # lift co về nền: (dương + nền*k) / (n + k), tránh lift 0 hoặc vô cực
+  max_flags: 6                        # train chỉ có 19 ca dương
+  consistency_halves: 2               # hướng lift phải không bị đảo ở nửa cutoff sớm/muộn của train
+  logistic_C: 0.5                     # L2 cố định (cờ nhị phân, không chuẩn hoá)
+  cut_grid: [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95]
+  medium_fbeta: 2.0                   # ngưỡng "trung bình" = tối đa F2 trên OOF (ưu tiên recall), nhỏ hơn ngưỡng cao
+  high_fbeta: 1.0                     # ngưỡng "cao" = tối đa F1 trên OOF
+  cv_blocks: 3
+  # kind: behavior = bằng chứng hành vi (ví/pool/giao dịch); price = chỉ là bối cảnh giá; protective = cờ trạng thái (được trọng số âm)
+  candidates:
+    - {id: top10_gt_30, feature: hc_top10_share, op: ">", value: 0.30, group: hc, kind: behavior, label: "top-10 nắm {v:.0%} cung"}
+    - {id: fresh_top10_gt_30, feature: hc_fresh_top10_share, op: ">", value: 0.30, group: hc, kind: behavior, label: "ví mới trong top-10 nắm {v:.0%} cung"}
+    - {id: wash_event, feature: tg_n_wash_event_days, op: ">=", value: 1, group: tg, kind: behavior, label: "{v:.0f} ngày wash xác minh bằng swap"}
+    - {id: lpi_event, feature: tg_n_lpi_event_days, op: ">=", value: 1, group: tg, kind: behavior, label: "{v:.0f} ngày LPI xác minh bằng swap"}
+    - {id: wash_screen, feature: vp_n_wash_screen_days, op: ">=", value: 1, group: vp, kind: price_pattern, label: "{v:.0f} ngày qua sàng lọc wash"}
+    - {id: lpi_screen, feature: vp_n_lpi_screen_days, op: ">=", value: 1, group: vp, kind: price_pattern, label: "LPI pha 1 ({v:.0f} ngày)"}
+    - {id: pump_dump_before, feature: vp_n_pump_dump_before, op: ">=", value: 1, group: vp, kind: price_pattern, label: "{v:.0f} đợt pump & dump trước cutoff"}
+    - {id: creator_sold, feature: cr_creator_sold_to_pool_share, op: ">", value: 0.05, group: cr, kind: behavior, label: "creator bán {v:.0%} cung vào pool"}
+    - {id: creator_sell_7d, feature: cr_creator_sell_share_7d, op: ">", value: 0.05, group: cr, kind: behavior, label: "creator chiếm {v:.0%} volume bán 7 ngày"}
+    - {id: impact_gt_10, feature: lq_price_impact_buy, op: ">", value: 0.10, group: lq, kind: behavior, label: "lệnh mua 100 USD đẩy giá {v:.0%}"}
+    - {id: liquidity_lt_5k, feature: lq_liquidity_usd, op: "<", value: 5000, group: lq, kind: behavior, label: "thanh khoản {v:,.0f} USD"}
+    - {id: buy_ratio_ge_90, feature: tg_buy_ratio_7d, op: ">=", value: 0.90, group: tg, kind: behavior, label: "buy ratio 7 ngày {v:.0%}"}
+    - {id: top5_vol_gt_80, feature: tg_top5_volume_share, op: ">", value: 0.80, group: tg, kind: behavior, label: "top-5 trader chiếm {v:.0%} volume"}
+    - {id: ret_gt_100, feature: vp_ret_total, op: ">", value: 1.0, group: vp, kind: price, label: "giá tăng {v:+.0%} (bối cảnh)"}
+    - {id: drawdown_ge_80, feature: vp_max_drawdown, op: ">=", value: 0.80, group: vp, kind: protective, label: "đã giảm {v:.0%} từ đỉnh trước cutoff"}

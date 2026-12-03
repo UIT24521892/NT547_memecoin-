@@ -55,6 +55,7 @@ Nguồn: `data/interim/task2/screening/{ethereum,base,solana}/{selected,ohlcv_da
 (So với lần chạy đầu cùng ngày: Solana từ 30 lên 34 pool có swap vì thu thêm; mọi số còn lại không đổi.)
 
 - **Vì sao một ngày gắn cờ chưa xác minh được.** Đã kiểm tra cho cả 6 ngày gắn cờ (`flagged_days.csv`, cột `unverifiable_reason`): 5 ngày xác minh được; 1 ngày (Base, pool `0x0797…`, 2026-06-27) chưa xác minh được vì **nằm ngoài cửa sổ swap** (cửa sổ bắt đầu 2026-06-28), không phải vì thiếu tệp swap. Cả 6 ngày đều thuộc pool đã có swap đầy đủ. Mặt khác, 35 pool chưa có tệp swap (Ethereum 25/30, Solana 8, Base 2) là do thu chưa xong; các pool này hiện **không có ngày gắn cờ nào**, nên chưa làm mất ca nào, nhưng khi thu xong thì phải chạy lại. Mỗi pool A/B có trung vị 8 nến ngày đến cutoff (7–8), nên cửa sổ swap 7 ngày gần như phủ hết nến; số ngày xác minh được nhỏ chủ yếu vì có rất ít ngày gắn cờ (6/749), không phải vì cửa sổ ngắn.
+  - **Cập nhật 2026-12-03 (đọc lại `summary_by_chain.csv` hiện tại):** 90/94 pool A/B đã có swap (Base 21/22, Ethereum 27/30, Solana 42/42); kết quả vẫn 6 ngày gắn cờ, 5 xác minh được, 2 ngày sự kiện (Solana, zero-risk). Câu "35 pool chưa có tệp swap" ở trên là tình trạng ngày 30/11.
 - Sự kiện: cả hai là zero-risk trên Solana. Pool `86Pnt2ML…`, 2026-08-10: 38 trong 222 maker cân bằng ≤ 2%, họ chiếm **17,58%** volume quote của ngày (không phải đa số); circular 96,6% < 99%. Pool `DNAsDHei…`, 2026-07-04: 3 trong 16 maker, chiếm 16,45% volume ngày; circular 96,5%. Không có coordinated (mỗi token chỉ có 1 ngày gắn cờ xác minh được, dưới `min_days = 2`).
 - **Phụ thuộc bộ lọc ≤ 50 maker:** sự kiện của `86Pnt2ML…` (222 maker) **chỉ tồn tại khi bộ lọc tắt** (mặc định). Bật bộ lọc: còn 1 sự kiện (`DNAsDHei…`, 16 maker), 3 maker liên quan.
 - Tính lặp lại (`recurrence.csv`): 2 ngày sự kiện ở hai tuần khác nhau, mỗi tuần 1 token; quá ít để nói về xu hướng.
@@ -75,3 +76,20 @@ Nguồn: `data/interim/task2/screening/{ethereum,base,solana}/{selected,ohlcv_da
 1. Có cần mở rộng cửa sổ swap cho các ngày gắn cờ ngoài 7 ngày cuối (như paper, PLAN §4.3)? Với mẫu hiện tại nến chỉ có ~8 ngày nên mở rộng ít giúp; điểm nghẽn là số ngày gắn cờ.
 2. Nhóm C có cần xác minh swap để đo false positive cho RQ4 không (hiện chưa có swap)?
 3. Chạy lại sau khi thu xong Ethereum/Base/Solana.
+
+## 7. Nhóm C (đo false positive)
+
+Chạy 2026-12-02: `.venv/bin/python scripts/run_wash_trading.py --group-c` (đọc `selected_c.csv`, nến `group_c/ohlcv_day.csv`, swap `solana_swaps_c/` và `evm_swaps_c/`; ngưỡng giữ nguyên `configs/thresholds.yaml`; chỉ train + validation, từ chối test). Ra: `data/interim/indicators/group_c/wash_trading/` (cùng schema A/B; cột `status` cho biết pool có swap hay không, pool không có swap vẫn có dòng nhưng `status = no_swap_file`, **không** nên đọc `event_days = 0` của chúng là "không có sự kiện"). Chạy lại được bằng đúng lệnh trên khi swap Ethereum/Base nhóm C thu đủ.
+
+| Chuỗi | Split | Token C | Có swap | Có ngày gắn cờ OHLCV | Có sự kiện xác nhận bằng swap |
+|---|---|---:|---:|---:|---:|
+| Base | train | 5 | 0 | 0 | 0 |
+| Ethereum | train | 9 | 9 | 2 | 0 |
+| Ethereum | validation | 5 | 5 | 3 | 1 |
+| Solana | train | 9 | 9 | 1 | 1 |
+| Solana | validation | 5 | 5 | 2 | 1 |
+| Tổng | | 33 | 28 | 8 | 3 |
+
+- Pool thiếu swap: Base 5/5 (Blockscout Base trả 503 từ 01–02/12). Ethereum đủ 20/20 pool C từ tối 02/12 (pool `0x2539…` thu xong, chạy lại: không thêm sự kiện); 3 pool C ở split test chỉ thu, không chạy ở đây.
+- Mẫu nhỏ (33 token): chỉ là số đếm để so với A/B, không phải tỷ lệ có ý nghĩa thống kê. Nhóm C **không tính vào chỉ số chính**; ngày "sự kiện" ở token C chỉ là dấu hiệu nhất quán với wash trading theo tiêu chí paper, cần kiểm tay (thanh khoản lớn có thể có bot/market maker hợp lệ), không kết luận lừa đảo.
+- Đơn vị quote: ngưỡng wash dùng tỷ lệ trong cùng pool và mọi pool Solana C có một loại quote duy nhất (kiểm 2026-12-02), nên không phụ thuộc SOL/USDC/WETH. `wash_trading.py` không có cờ `mixed_quote` như LPI; nếu sau này gặp pool lẫn nhiều quote thì số lượng quote thô sẽ bị cộng lẫn.

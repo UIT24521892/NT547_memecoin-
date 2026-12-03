@@ -7,6 +7,10 @@ swap; token `swaps_partial` chỉ tin các ngày đủ dữ liệu. Có lưới 
 Mặc định chỉ train + validation. Tập test KHÔNG được chạy trong phiên này (script từ chối).
 Chạy:   .venv/bin/python scripts/run_lpi.py
 Đầu ra: data/interim/indicators/lpi/{events,tokens,sensitivity}.csv, summary.json, run.json
+
+Nhóm C (đo false positive, không tính vào chỉ số chính):  .venv/bin/python scripts/run_lpi.py --group-c
+chỉ xét token C, đọc swap từ solana_swaps_c / evm_swaps_c, ghi vào data/interim/indicators/group_c/lpi/
+(cùng schema; cột `swap_status` cho biết pool có swap dùng được hay không). Không đụng kết quả A/B.
 """
 from __future__ import annotations
 
@@ -42,10 +46,10 @@ def fingerprint(path: Path) -> dict:
             "mtime": pd.Timestamp(path.stat().st_mtime, unit="s", tz="UTC").isoformat(), "sha256": hashlib.sha256(data).hexdigest()}
 
 
-def load_tokens() -> pd.DataFrame:
-    """Danh sách token đã chọn (A/B + C) kèm split, cutoff, group."""
+def load_tokens(only_c: bool = False) -> pd.DataFrame:
+    """Danh sách token đã chọn (A/B + C) kèm split, cutoff, group; `only_c` chỉ giữ nhóm C."""
     frames = []
-    for chain in CHAINS:
+    for chain in () if only_c else CHAINS:
         df = pd.read_csv(SCREEN / chain / "selected.csv")
         frames.append(df[["chain", "pool_address", "token_address", "split", "cutoff", "selected_group"]])
     c = pd.read_csv(SCREEN / "group_c/selected_c.csv")
@@ -134,12 +138,18 @@ def evaluate(daily: pd.DataFrame, cutoff: pd.Timestamp, src: dict | None, stats:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--splits", nargs="+", default=list(ALLOWED))
+    ap.add_argument("--group-c", action="store_true", help="chỉ nhóm C, swap *_c, ghi vào indicators/group_c/lpi")
     args = ap.parse_args()
+    global SOLANA_SWAPS, EVM_SWAPS, OUT
+    if args.group_c:
+        SOLANA_SWAPS = ROOT / "data/interim/solana_swaps_c"
+        EVM_SWAPS = ROOT / "data/interim/evm_swaps_c"
+        OUT = ROOT / "data/interim/indicators/group_c/lpi"
     if any(s not in ALLOWED for s in args.splits):
         sys.exit("Từ chối: chỉ train/validation được chạy trong phiên này (test chạy một lần ở cuối).")
     cfg = load_config("thresholds.yaml")
     th = cfg["lpi"]
-    tokens = load_tokens()
+    tokens = load_tokens(only_c=args.group_c)
     tokens = tokens[tokens["split"].isin(args.splits)].reset_index(drop=True)
     daily, daily_paths = load_daily()
     sources = load_swap_sources(tokens)

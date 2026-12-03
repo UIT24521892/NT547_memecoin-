@@ -185,6 +185,9 @@ def decode_pool_logs(reader: EvmReader, pool: dict[str, Any], logs: list[dict[st
     protocol = protocol_of(pool)
     token, quote = pool["token_address"].lower(), pool["quote_token"].lower()
     token0 = token0_of(token, quote)
+    # Mẫu A/B chỉ có quote WETH/ETH (18 chữ số). Nhóm C có pool ghép USDC (6 chữ số) nên pool có thể mang
+    # `quote_decimals` riêng (script đọc qua Blockscout getToken); thiếu thì giữ 18 như cũ.
+    quote_dec = int(pool.get("quote_decimals") or QUOTE_DECIMALS)
     swaps, unresolved, txs = [], [], {}
     for log in logs:
         try:
@@ -218,7 +221,7 @@ def decode_pool_logs(reader: EvmReader, pool: dict[str, Any], logs: list[dict[st
             "block_time": iso_time(stamp), "trader": tx["from"].lower(), "trader_method": "evm_tx_from",
             "side": amounts["side"],
             "amount_token": str(Decimal(amounts["amount_token_raw"]).scaleb(-token_dec)),
-            "amount_quote": str(Decimal(amounts["amount_quote_raw"]).scaleb(-QUOTE_DECIMALS)),
+            "amount_quote": str(Decimal(amounts["amount_quote_raw"]).scaleb(-quote_dec)),
             "amount_usd": None, "usd_method": None,
             "amount_token_raw": amounts["amount_token_raw"], "amount_quote_raw": amounts["amount_quote_raw"],
             "swap_sender": sender, "swap_recipient": recipient,

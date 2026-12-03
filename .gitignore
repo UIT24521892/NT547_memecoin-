@@ -14,3 +14,15 @@ data/processed/
 
 # Skill viết báo cáo chỉ giữ trên máy, không đưa lên GitHub (sinh viên yêu cầu, 2026-12-01)
 .claude/skills/research-paper-writing/
+
+# Kiểm tra thủ công: file của người phân tích, lộ tầng mẫu/kết luận rule → không đưa lên repo public
+# trong lúc gán nhãn (sinh viên yêu cầu push 2026-12-03). Xem lại sau ✋ 17/12.
+validation/sample.csv
+validation/sample_meta.json
+validation/dossiers_meta.json
+validation/ANALYST_NOTES.md
+validation/warmup/ANALYST_WARMUP.md
+docs/reviews/
+
+# File khoá tạm của PowerPoint/Office
+~$*
