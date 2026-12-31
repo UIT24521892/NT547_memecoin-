@@ -250,3 +250,40 @@ def test_replay_history_pages_and_counts_credits() -> None:
     r = HolderReplay(mint=MINT, cutoff_end=CUTOFF_END)
     meta = api.replay_history(r, 0, CUTOFF_END, max_transactions=100)
     assert meta["complete"] and r.transactions == 4 and api.ledger.spent == 20
+
+
+def test_solanatracker_pricing_tfa_five_credits_per_call() -> None:
+    """Solana Tracker (docs 07/12): getTransactionsForAddress 5 credit/lần, không theo số giao dịch trả về."""
+    page = [{"signature": f"f{i}", "blockTime": 2_000, "err": None} for i in range(1000)]
+    last = tx("s4", 400, ["POOL_VAULT"], [], [bal(0, "POOL", 100)])
+    client = FakeClient({"getSignaturesForAddress": [page], "getTransactionsForAddress": [{"data": [last]}]})
+    api = HeliusHolders(client, "u", CreditLedger(budget=1000), pricing="solanatracker")  # type: ignore[arg-type]
+    got = api.balance_at("POOL_VAULT", MINT, CUTOFF_END, "s4", 100)
+    assert got["method"] == "tfa_match" and api.ledger.spent == 1 + 5
+
+
+def test_unknown_pricing_rejected() -> None:
+    with pytest.raises(ValueError):
+        HeliusHolders(FakeClient({}), "u", CreditLedger(budget=10), pricing="khác")  # type: ignore[arg-type]
+
+
+def test_replay_page_size_follows_provider() -> None:
+    """Solana Tracker chỉ nhận limit ≤ 100 ở chế độ full (lỗi -32602 thật ngày 07/12); Helius giữ 1.000."""
+    for pricing, expected in (("helius", 1000), ("solanatracker", 100)):
+        client = FakeClient({"getTransactionsForAddress": [{"data": [], "paginationToken": None}]})
+        api = HeliusHolders(client, "u", CreditLedger(budget=1000), pricing=pricing)  # type: ignore[arg-type]
+        api.replay_history(HolderReplay(mint=MINT, cutoff_end=CUTOFF_END), 0, CUTOFF_END, max_transactions=10)
+        assert client.calls[0][1][1]["limit"] == expected
+
+
+def test_std_client_takes_ordinary_methods_only() -> None:
+    """Có std_client: getSignaturesForAddress/getTransaction đi client thường, getTransactionsForAddress đi client chính."""
+    page = [{"signature": f"f{i}", "blockTime": 2_000, "err": None} for i in range(1000)]
+    last = tx("s4", 400, ["POOL_VAULT"], [], [bal(0, "POOL", 100)])
+    main = FakeClient({"getTransactionsForAddress": [{"data": [last]}]})
+    std = FakeClient({"getSignaturesForAddress": [page]})
+    api = HeliusHolders(main, "u", CreditLedger(budget=1000), pricing="solanatracker", std_client=std)  # type: ignore[arg-type]
+    api.balance_at("POOL_VAULT", MINT, CUTOFF_END, "s4", 100)
+    assert [m for m, _ in main.calls] == ["getTransactionsForAddress"]
+    assert [m for m, _ in std.calls] == ["getSignaturesForAddress"]
+    assert api.network_requests == 2 and api.ledger.spent == 6

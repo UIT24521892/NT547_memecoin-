@@ -47,7 +47,8 @@ class HttpClient:
                  max_requests: int = 10000, secrets: tuple[str, ...] = (),
                  cache_namespace: str | None = None, max_attempts: int = 4, max_backoff: float = 60.0,
                  read_timeout: float = 60.0, total_timeout: float = 300.0,
-                 session: Any = None, sleep: Any = time.sleep, clock: Any = time.monotonic) -> None:
+                 session: Any = None, sleep: Any = time.sleep, clock: Any = time.monotonic,
+                 headers: dict[str, str] | None = None) -> None:
         if requests_per_second <= 0 or max_requests < 1 or max_attempts < 1:
             raise ValueError("Tốc độ, ngân sách request và số lần thử phải dương.")
         # Số lần thử khi gặp lỗi tạm thời (429/5xx/mạng). Mặc định 4 như cũ; dRPC free trả 429 theo đợt
@@ -58,7 +59,10 @@ class HttpClient:
         self.root, self.provider = root, provider
         self.delay = 1 / requests_per_second
         self.offline, self.refresh, self.max_requests = offline, refresh, max_requests
-        self.secrets = tuple(s for s in secrets if s)
+        # Header riêng (vd key CoinGecko Demo): chỉ gửi qua HTTPS, không vào khoá cache hay metadata;
+        # giá trị header cũng được coi là bí mật để che trong lỗi/raw.
+        self.headers = {"User-Agent": "nt547-student-research", **(headers or {})}
+        self.secrets = tuple(s for s in (*secrets, *(headers or {}).values()) if s)
         self.session = session or requests.Session()
         self.sleep, self.clock = sleep, clock
         self.last_call: float | None = None
@@ -124,25 +128,39 @@ class HttpClient:
                  for k, v in parse_qsl(parsed.query)]
         return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, urlencode(query), ""))
 
+    def _key(self, method: str, url: str, params: dict[str, Any] | None,
+             body: dict[str, Any] | None) -> tuple[dict[str, Any], str]:
+        safe_params = {k: "<redacted>" if k.lower() in {"apikey", "api-key", "api_key", "key"}
+                       else v for k, v in (params or {}).items()}
+        request = {"method": method, "url": self._safe_url(url), "params": safe_params, "body": body}
+        canonical = json.dumps(request, sort_keys=True, separators=(",", ":"))
+        return request, hashlib.sha256(canonical.encode()).hexdigest()
+
+    def _from_cache(self, pointer: Path) -> Response:
+        meta = json.loads(pointer.read_text(encoding="utf-8"))
+        raw = read_raw(self.root, meta["raw_ref"])  # body có thể đã nén thành .gz (raw_store)
+        if hashlib.sha256(raw).hexdigest() != meta["sha256"]:
+            raise CollectionError(f"Cache sai SHA-256: {meta['raw_ref']}")
+        self.cache_hits += 1
+        return Response(json.loads(raw), meta["raw_ref"], meta["collected_at"])
+
+    def cached(self, method: str, url: str, *, params: dict[str, Any] | None = None,
+               body: dict[str, Any] | None = None) -> Response | None:
+        """Chỉ tra cache, không bao giờ gọi mạng; không có thì trả None."""
+        _, key = self._key(method, url, params, body)
+        pointer = self.cache_dir / f"{key}.json"
+        return self._from_cache(pointer) if pointer.exists() and not self.refresh else None
+
     def request(self, method: str, url: str, *, params: dict[str, Any] | None = None,
                 body: dict[str, Any] | None = None) -> Response:
         if method not in {"GET", "POST"}:
             raise ValueError("Chỉ GET hoặc POST JSON-RPC chỉ đọc.")
         if method == "POST" and (not body or body.get("method") not in READ_METHODS):
             raise ValueError("Phương thức RPC không thuộc danh sách chỉ đọc.")
-        safe_params = {k: "<redacted>" if k.lower() in {"apikey", "api-key", "api_key", "key"}
-                       else v for k, v in (params or {}).items()}
-        request = {"method": method, "url": self._safe_url(url), "params": safe_params, "body": body}
-        canonical = json.dumps(request, sort_keys=True, separators=(",", ":"))
-        key = hashlib.sha256(canonical.encode()).hexdigest()
+        request, key = self._key(method, url, params, body)
         pointer = self.cache_dir / f"{key}.json"
         if pointer.exists() and (self.offline or not self.refresh):
-            meta = json.loads(pointer.read_text(encoding="utf-8"))
-            raw = read_raw(self.root, meta["raw_ref"])  # body có thể đã nén thành .gz (raw_store)
-            if hashlib.sha256(raw).hexdigest() != meta["sha256"]:
-                raise CollectionError(f"Cache sai SHA-256: {meta['raw_ref']}")
-            self.cache_hits += 1
-            return Response(json.loads(raw), meta["raw_ref"], meta["collected_at"])
+            return self._from_cache(pointer)
         if self.offline:
             raise CollectionError(f"Thiếu cache {self.provider}/{key}; offline không gọi mạng.")
 
@@ -154,7 +172,7 @@ class HttpClient:
             self.network_requests += 1
             try:
                 reply = self._send(method, url, params=params, json=body,
-                                   timeout=(10, self.read_timeout), headers={"User-Agent": "nt547-student-research"})
+                                   timeout=(10, self.read_timeout), headers=self.headers)
             except requests.RequestException:
                 if attempt == last:
                     raise CollectionError(f"{self.provider}: lỗi kết nối sau {self.max_attempts} lần thử.") from None

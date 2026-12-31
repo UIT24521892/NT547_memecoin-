@@ -10,7 +10,7 @@ smart contract thì CHƯA chắc là người dùng cuối. Hai cột phụ `swa
 Dải ngày: hàm nhận danh sách (ngày đầu, ngày cuối) bất kỳ, nên sau này thêm ngày bị gắn cờ wash trading
 bằng `--extra-ranges` mà không phải sửa code. Trần `cap` swap/token; vượt thì `swaps_partial=True`
 và chỉ giữ `cap` swap MỚI NHẤT (sát cutoff) theo (block, logIndex) — đọc từ cuối dải lùi về
-(sinh viên chốt 2026-11-20, phương án 3; trước đó giữ phần đầu cửa sổ).
+(từ 2026-11-20; trước đó giữ phần đầu cửa sổ).
 
 Không gọi GeckoTerminal. `amount_usd` để trống trừ khi truyền bảng giá giờ có sẵn (`attach_usd`).
 """
@@ -258,6 +258,23 @@ def collect_pool(reader: EvmReader, pool: dict[str, Any], chain_config: dict[str
                   complete=not info["swaps_partial"] and not unresolved, token_decimals=dec,
                   ranges=[f"{a}..{b}" for a, b in merge_ranges(ranges)])
     return swaps, report, txs
+
+
+def dropped_log_share(meta: dict[str, Any]) -> float:
+    """Tỷ lệ log Swap bị bỏ vì không giải mã được: unresolved / (swaps + unresolved). Pool không có log thì 0."""
+    swaps, dropped = int(meta.get("swaps") or 0), int(meta.get("unresolved") or 0)
+    return dropped / (swaps + dropped) if swaps + dropped else 0.0
+
+
+def usable_for_analysis(meta: dict[str, Any], max_dropped_share: float) -> bool:
+    """Pool EVM dùng được cho wash/LPI/feature: đọc đủ cửa sổ (không partial) và bỏ ≤ `max_dropped_share` log.
+
+    `complete=True` của collector nghĩa là không partial VÀ không bỏ log nào; hàm này nới riêng điều kiện thứ hai
+    theo `thresholds.yaml` `data_quality.evm_swap_max_dropped_log_share` (chốt 2026-12-06).
+    """
+    if str(meta.get("swaps_partial")).lower() == "true":
+        return False
+    return bool(meta.get("complete")) or dropped_log_share(meta) <= max_dropped_share
 
 
 ERC20_TRANSFER = "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"

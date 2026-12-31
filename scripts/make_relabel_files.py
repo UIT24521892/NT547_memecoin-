@@ -24,7 +24,7 @@ def relabel_columns(who: int) -> list[str]:
 def relabel_frame(df: pd.DataFrame, who: int) -> pd.DataFrame:
     """Các ca người `who` gán lại (không có cột nhãn/ghi chú lượt 1), thứ tự theo băm sample_id."""
     d = df[df[f"relabel_annotator{who}"].astype(str).str.strip() == "1"].copy()
-    # sample.csv không có cột `dossier` → tự điền đường dẫn hồ sơ như file mù (sửa 03/12 theo review V4).
+    # sample.csv không có cột `dossier` → tự điền đường dẫn hồ sơ như file mù.
     if "dossier" not in d or d["dossier"].fillna("").astype(str).str.strip().eq("").any():
         d["dossier"] = "validation/dossiers/" + d["sample_id"].astype(str) + ".md"
     for c in relabel_columns(who):

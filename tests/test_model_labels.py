@@ -1,4 +1,4 @@
-"""Nhãn kết cục (PLAN 5.2): ca dương và âm tính tay."""
+"""Nhãn kết cục: ca dương và âm tính tay."""
 import math
 
 import pandas as pd
@@ -86,3 +86,63 @@ def test_silent14_keeps_main_positive_and_nan_without_candles():
     out = lab.build_labels(tokens, {"a": crash}, set(), 30, 0.80, silent_days=14)
     assert out["label"].iloc[0] == 1.0 and out["label_silent14"].iloc[0] == 1.0
     assert math.isnan(out["label_silent14"].iloc[1])            # không có nến trong cửa sổ: loại khỏi mẫu số
+
+
+# ---------------- extend_candles: nối nến đợt 2 ----------------
+
+def pc(rows: list[tuple[str, str, float]]) -> pd.DataFrame:
+    return pd.DataFrame({"pool_address": [r[0] for r in rows], "ts": pd.to_datetime([r[1] for r in rows], utc=True),
+                         "close": [r[2] for r in rows]})
+
+
+def test_extend_appends_new_rows_sorted():
+    out = lab.extend_candles(pc([("B", "2026-07-02", 1.0), ("A", "2026-07-01", 1.0)]), pc([("A", "2026-07-03", 0.1)]))
+    assert list(zip(out["pool_address"], out["ts"].dt.strftime("%m-%d"))) == [("A", "07-01"), ("A", "07-03"), ("B", "07-02")]
+    assert list(out.index) == [0, 1, 2]
+
+
+def test_extend_duplicate_key_keeps_base():
+    out = lab.extend_candles(pc([("A", "2026-07-01", 1.0)]), pc([("A", "2026-07-01", 9.0), ("A", "2026-07-02", 2.0)]))
+    assert list(out["close"]) == [1.0, 2.0]
+
+
+def test_extend_empty_extra_and_inputs_untouched():
+    base, extra = pc([("A", "2026-07-02", 1.0), ("A", "2026-07-01", 2.0)]), pc([("A", "2026-07-02", 5.0), ("A", "2026-07-09", 3.0)])
+    b0, e0 = base.copy(), extra.copy()
+    lab.extend_candles(base, extra)
+    pd.testing.assert_frame_equal(base, b0)
+    pd.testing.assert_frame_equal(extra, e0)
+    out = lab.extend_candles(base, extra.iloc[0:0])
+    assert list(out["close"]) == [2.0, 1.0]   # chỉ sắp lại theo ts
+
+
+def _label(candle_df: pd.DataFrame) -> float:
+    cut = pd.Timestamp("2026-10-20", tz="UTC")
+    tok = pd.DataFrame({"chain": ["base"], "pool_address": ["A"], "cutoff": [cut]})
+    by = {p: g for p, g in candle_df.groupby("pool_address")}
+    return float(lab.build_labels(tok, by, set(), 30, 0.80, 14)["label"].iloc[0])
+
+
+R1 = pc([("A", "2026-10-20", 1.0), ("A", "2026-11-05", 0.9), ("A", "2026-11-11", 0.8)])   # cửa sổ tới 11-19, đợt 1 hết 11-11
+
+
+def test_crash_in_round2_part_flips_label_only_after_merge():
+    r2 = pc([("A", "2026-11-12", 0.5), ("A", "2026-11-15", 0.1)])
+    assert _label(R1) == 0.0
+    assert _label(lab.extend_candles(R1, r2)) == 1.0
+
+
+def test_round2_without_crash_keeps_label_zero():
+    r2 = pc([("A", "2026-11-12", 0.85), ("A", "2026-11-15", 0.7)])
+    assert _label(lab.extend_candles(R1, r2)) == 0.0
+
+
+def test_window_ending_before_extra_is_unchanged_by_merge():
+    cut = pd.Timestamp("2026-09-01", tz="UTC")   # cửa sổ tới 10-01, trước nến đầu của extra
+    base = pc([("A", "2026-09-01", 1.0), ("A", "2026-09-10", 0.3)])
+    tok = pd.DataFrame({"chain": ["base"], "pool_address": ["A"], "cutoff": [cut]})
+    extra = pc([("A", "2026-11-12", 0.001)])
+    before = lab.build_labels(tok, {"A": base}, set(), 30, 0.80, 14)
+    merged = lab.extend_candles(base, extra)
+    after = lab.build_labels(tok, {p: g for p, g in merged.groupby("pool_address")}, set(), 30, 0.80, 14)
+    pd.testing.assert_frame_equal(before, after)

@@ -1,0 +1,10 @@
+parameter,value,default,flagged_days,tokens_flagged,verifiable_days,confirmed_days,tokens_confirmed
+lpi.screening.return_pct_gt,50.0,False,16,13,16,0,0
+lpi.screening.return_pct_gt,100.0,True,6,6,6,0,0
+lpi.screening.return_pct_gt,200.0,False,3,3,3,0,0
+lpi.verification.min_buy_ratio,0.8,False,6,6,6,0,0
+lpi.verification.min_buy_ratio,0.9,True,6,6,6,0,0
+lpi.verification.min_buy_ratio,0.95,False,6,6,6,0,0
+lpi.verification.max_unique_traders,5.0,False,6,6,6,0,0
+lpi.verification.max_unique_traders,10.0,True,6,6,6,0,0
+lpi.verification.max_unique_traders,20.0,False,6,6,6,0,0

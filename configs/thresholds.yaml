@@ -121,6 +121,14 @@ features:
     serial_min_other_tokens: 1        # đề xuất: creator đã tạo ≥ 1 token KHÁC trước/đến cutoff thì cờ serial = 1
     source: project_choice
 
+# Chất lượng dữ liệu swap EVM (sinh viên chốt 2026-12-06). Log Swap không giải mã được (flash swap nhiều chân, log thiếu
+# hai chân ngược dấu) bị bỏ, không đoán. Pool bỏ ≤ tỷ lệ này (trên tổng log Swap của cửa sổ) vẫn dùng cho wash, LPI,
+# feature; tỷ lệ bỏ được ghi lại và nêu trong báo cáo. Đo 2026-12-06 (Ethereum): 0x63e54047 0,12%, 0x970502ec 4,7%
+# (dùng được); 0x05d1136e 49,5% (vẫn loại).
+data_quality:
+  evm_swap_max_dropped_log_share: 0.05
+  source: project_choice
+
 # Ngưỡng lân cận cho phân tích độ nhạy (AGENTS.md Mục 8)
 sensitivity:
   wash_trading.screening.volume_change_pct_gt: [300, 500, 1000]
@@ -191,11 +199,13 @@ risk_score:
   gb_seeds: [101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119, 120]  # 20 seed cố định, không chọn
   chain_proxy_cols: [cr_via_factory, cr_deploy_to_pool_hours]   # gần như biến giả chuỗi (review F3), dùng cho ablation
   evaluation: {precision_at_k: [5, 10], n_bootstrap: 1000, cv_blocks: 3}
-  # Cổng đã chốt (PLAN Mục 7, 30/11): script dừng nếu số nhãn tính lại lệch các số này.
+  # Script dừng nếu số nhãn tính lại (A + B, train + validation) lệch các số này.
+  # Sửa 2026-12-06 (sinh viên đồng ý): mẫu mở rộng 311 token → 48/168. Mẫu cũ (cổng PLAN Mục 7, 30/11) là 25/92;
+  # đã kiểm 125 token cũ có nhãn không đổi nhãn nào (LOG 2026-12-06 trưa).
   label_check:
-    total_labeled: 92
-    positives: 25
-    by_chain: {ethereum: [7, 29], base: [5, 21], solana: [13, 42]}
+    total_labeled: 168
+    positives: 48
+    by_chain: {ethereum: [13, 40], base: [7, 24], solana: [28, 104]}
 
 # Rule score bản 2 (scorecard), thiết kế 2026-12-03 SAU KHI đã xem kết quả validation của bản 1; mọi lựa chọn chỉ dùng train
 # (A + B). Không dùng validation để chọn gì; số validation đã được nhìn nhiều lần khi chạy thử (không đổi tham số sau khi thấy). Ngưỡng ứng viên đặt sẵn, không dò liên tục.

@@ -1,4 +1,4 @@
-"""Cổng 22/11 (tiêu chí sửa 30/11): đối chiếu TỰ ĐỘNG bộ đọc swap Solana với trades của GeckoTerminal.
+"""Đối chiếu TỰ ĐỘNG bộ đọc swap Solana với trades của GeckoTerminal.
 
 Module làm gì: lấy các giao dịch GẦN ĐÂY mà GeckoTerminal liệt kê cho từng pool, tải chính giao dịch đó
 qua Helius, cho bộ đọc so số dư giải mã, rồi so chiều mua/bán, lượng meme, lượng quote và ví giao dịch.
@@ -10,7 +10,7 @@ Quy tắc chọn giao dịch được cố định TRƯỚC khi xem kết quả 
   - pool Raydium HEGE của bài thử: `--raydium` giao dịch mới nhất;
   - giao dịch có nhiều dòng trade trong cùng tx_hash (đi nhiều chặng) bị loại và ĐẾM riêng,
     vì bộ đọc ghi một dòng ròng cho mỗi tx còn Gecko ghi từng chặng.
-Mọi ca lệch đều được ghi vào CSV và in ra; script không tự kết luận cổng.
+Mọi ca lệch đều được ghi vào CSV và in ra; script không tự kết luận.
 """
 from __future__ import annotations
 

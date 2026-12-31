@@ -4,7 +4,7 @@ Làm gì: từ một giao dịch Helius đầy đủ (jsonParsed) suy ra "ví n�
 Vì sao: mỗi sàn (Raydium, PumpSwap, Meteora...) mã hoá lệnh swap khác nhau, nhưng mọi sàn đều phải
 chuyển token vào/ra kho (vault) của pool, và việc đó luôn hiện ở `preTokenBalances`/`postTokenBalances`.
 
-Quy tắc (PLAN Mục 6 "Cách đọc swap Solana"):
+Quy tắc đọc swap:
 1. Kho của pool = chủ ví (owner) giữ nhiều meme nhất trong giao dịch; nếu `pool_address` chính là owner
    của kho meme (PumpSwap) thì dùng thẳng nó.
 2. Kho mất meme => người dùng MUA; kho nhận meme => người dùng BÁN. Lượng = thay đổi của kho.

@@ -1,6 +1,6 @@
 """Thử nghiệm: đọc swap Solana bằng cách so số dư trước/sau (không phụ thuộc sàn).
 
-Cách làm (PLAN Mục 6, "Cách đọc swap Solana"):
+Cách làm:
 1. Gộp thay đổi số dư token (post - pre) theo chủ ví (owner) cho mint meme và mint quote.
 2. Phía pool = chủ ví giữ nhiều token meme nhất trong giao dịch (kho của pool).
    Thay đổi của nó cho lượng meme/quote thực sự qua pool.

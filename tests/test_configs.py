@@ -49,7 +49,7 @@ def test_nhom_c_khong_vao_train(split: dict) -> None:
 
 
 def test_nguong_paper_dung_gia_tri_mac_dinh() -> None:
-    """Giá trị mặc định phải trùng paper (AGENTS.md Mục 2.2); đổi thì phải sửa có chủ đích."""
+    """Giá trị mặc định phải trùng paper; đổi thì phải sửa có chủ đích."""
     t = _load("thresholds.yaml")
     assert t["wash_trading"]["screening"]["volume_change_pct_gt"] == 500
     assert t["wash_trading"]["screening"]["abs_return_pct_lt"] == 5.0

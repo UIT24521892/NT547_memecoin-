@@ -4,7 +4,7 @@ Module làm gì: từ bảng "địa chỉ nào nắm bao nhiêu token tại cut
 hệ số Nakamoto, số holder và mức tăng số holder mấy ngày gần đây. Vì sao cần: paper §5.1.1 coi top-10 nắm
 > 30% tổng cung là dấu hiệu rủi ro; token mà vài ví nắm gần hết thì vài ví đó quyết định được giá.
 
-Chỉ dùng snapshot có `quality` là `exact` hoặc `approx` (docs/EVM_ONCHAIN.md Mục 3b); loại khác thì cả nhóm
+Chỉ dùng snapshot có `quality` là `exact` hoặc `approx` (xem `snapshot_quality` và configs/chains.yaml); loại khác thì cả nhóm
 để trống. Mẫu số là tổng cung tại cutoff = tổng mọi số dư trong snapshot. Khi xếp hạng holder, bỏ các loại
 địa chỉ liệt kê ở `holder_concentration.exclude` của configs/thresholds.yaml (pool, burn, CEX đã biết): chúng
 không phải người nắm giữ có thể bán.

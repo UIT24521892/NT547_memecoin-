@@ -181,7 +181,7 @@ def test_fetch_creations_batches_by_ten_keeps_factory_and_missing() -> None:
         fetch_creations(reader, addrs, batch=11)
 
 
-# ---------- review fixes ----------
+# ---------- các ca biên bổ sung ----------
 def test_s1_non_indexed_transfer_is_skipped_and_snapshot_refuses() -> None:
     weird = log(TOKEN, [ERC20_TRANSFER], "0x" + word(1) + word(2) + word(3), 1500)  # from/to không indexed
     rows, info = collect_transfers(FakeReader([weird]), TOKEN, END - 5000, CUTOFF, cap=10)

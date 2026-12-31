@@ -1,8 +1,8 @@
-"""Phân tích lead time (claim C4 ở report/OUTLINE.md): dấu hiệu <= cutoff xuất hiện trước sụp giá bao nhiêu ngày.
+"""Phân tích lead time: dấu hiệu <= cutoff xuất hiện trước sụp giá bao nhiêu ngày.
 
 Chỉ dữ liệu đã thu (không gọi API), chỉ split train + validation, chỉ token A + B đã chọn.
 Sự kiện sụp = ngày đầu tiên trong (cutoff, cutoff + H] mà close <= (1 - 0,8) * close tại cutoff
-(hoặc ngày rug pull xác nhận nếu sớm hơn). Ca dương = có sự kiện sụp (khớp nhãn PLAN 5.2).
+(hoặc ngày rug pull xác nhận nếu sớm hơn). Ca dương = có sự kiện sụp (khớp nhãn kết cục, docs/METHODOLOGY.md).
 Dấu hiệu (mọi dấu hiệu chỉ dùng dữ liệu <= cutoff):
   wash_screen   ngày nến gắn cờ sàng lọc wash (volume tăng > 500% và |giá| < 5%)
   wash_event    ngày wash được xác minh bằng swap (events.csv, is_event)
@@ -14,7 +14,7 @@ Dấu hiệu (mọi dấu hiệu chỉ dùng dữ liệu <= cutoff):
 Chạy: .venv/bin/python scripts/analyze_lead_time.py
 Đầu ra: data/processed/lead_time/ (tokens.csv, collapse_distribution.csv, signals_2x2.csv,
 signals_2x2_by_group.csv, lead_times.csv, run.json). Ngưỡng sụp đọc từ configs/thresholds.yaml (target.severe_crash_min_drop).
-Tham số: --out, --labels. Script dừng (không ghi gì) nếu số ca dương/mẫu khác 25/92 của cổng 29/11, trừ khi --no-check.
+Tham số: --out, --labels. Script dừng (không ghi gì) nếu số ca dương/mẫu khác 25/92 (mẫu trước khi mở rộng, tháng 11), trừ khi --no-check.
 Lead time tách hai phần: (ngày dấu hiệu -> cutoff) và (cutoff -> sụp).
 """
 from __future__ import annotations
@@ -44,7 +44,7 @@ FEATURES = ROOT / "data/processed/features/features.csv"
 HOURLY = ROOT / "data/interim/ohlcv_sample/merged/ohlcv.csv"
 OUT = ROOT / "data/processed/lead_time"
 DAY = pd.Timedelta(days=1)
-EXPECTED = (92, 25)  # (mẫu có nhãn, ca dương) đã chốt ở cổng PLAN 7 (20/11, đo lại 30/11)
+EXPECTED = (92, 25)  # (mẫu có nhãn, ca dương) mẫu trước khi mở rộng (chốt 20/11, đo lại 30/11)
 SIGNALS = ("wash_screen", "wash_event", "lpi_screen", "lpi_confirmed", "pump_dump", "holder_top10", "holder_fresh")
 
 

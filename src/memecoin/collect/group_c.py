@@ -3,8 +3,8 @@
 Làm gì: lọc token nhóm C của một chuỗi theo thứ tự `order` (thứ tự xáo ngẫu nhiên lúc chọn C), và với EVM
 đổi tên sàn của GeckoTerminal (cột `dex`) sang phiên bản pool mà bộ đọc log Swap hiểu (v2/v3/v4).
 Vì sao: `selected_c.csv` do `scripts/select_group_c.py` ghi, khác cột với `selected.csv` của A/B (không có
-`version`, không có quote token). Nhóm C chỉ dùng đo false positive (PLAN 4.1); sinh viên quyết định
-2026-12-02 thu swap 7 ngày lịch kết thúc ở cutoff cho cả 3 tập, ghi ra thư mục riêng để không đụng A/B.
+`version`, không có quote token). Nhóm C chỉ dùng đo false positive (docs/DATA_CARD.md).
+Từ 2026-12-02 thu swap 7 ngày lịch kết thúc ở cutoff cho cả 3 tập, ghi ra thư mục riêng để không đụng A/B.
 """
 from __future__ import annotations
 

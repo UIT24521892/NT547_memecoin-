@@ -1,16 +1,16 @@
-"""Thu swap Solana cho mẫu A/B: cửa sổ 7 ngày lịch kết thúc ở ngày cutoff (PLAN Mục 4.3).
+"""Thu swap Solana cho mẫu A/B: cửa sổ 7 ngày lịch kết thúc ở ngày cutoff.
 
 Làm gì: với mỗi token, lấy giao dịch của pool qua Helius `getTransactionsForAddress`, giải mã bằng
 `memecoin.collect.solana_swaps` (so số dư), ghi `data/interim/solana_swaps/<pool>.csv` và `manifest.csv`.
 Raw nằm dưới `data/raw/<ngày thu>/helius/` (do HttpClient ghi, bất biến). Chạy lại dùng cache, không tốn credit.
 Cửa sổ [cutoff-6 ngày 00:00, cutoff+1 ngày 00:00) UTC: gồm cả ngày cutoff (nến ngày cutoff đóng cuối ngày).
 Trần `common.swap_cap_per_token` SWAP THẬT/token (50.000 từ 20/11; 10.000 trước đó) (giao dịch giải mã được thành swap của pool), đọc từ cuối cửa sổ lùi về;
-vượt trần thì `swaps_partial=true` và phần thiếu là đầu cửa sổ (sinh viên chốt 2026-11-20, phương án 3).
+vượt trần thì `swaps_partial=true` và phần thiếu là đầu cửa sổ (từ 2026-11-20).
 Trước 20/11 trần đếm mọi giao dịch và đọc từ đầu cửa sổ; token đã đủ cửa sổ theo cách cũ được giữ
 (chiều đọc không đổi kết quả), token chạm trần theo cách cũ được thu lại. Bản cũ:
 `data/interim/solana_swaps_v1_asc_2026-11-19/`.
 Ước tính credit: ~10 credit/lần gọi gTFA (chưa xác minh riêng).
-Nhóm C (token tham chiếu, chỉ đo false positive; sinh viên quyết định 2026-12-02): `--group-c` đọc
+Nhóm C (token tham chiếu, chỉ đo false positive): `--group-c` đọc
 `data/interim/task2/screening/group_c/selected_c.csv` và ghi `data/interim/solana_swaps_c/` (không đụng A/B),
 cùng cửa sổ, cùng trần, cùng chiều đọc như A/B.
 """
@@ -30,7 +30,13 @@ sys.path.insert(0, str(ROOT / "src"))
 from memecoin.collect.http import CollectionError, HttpClient  # noqa: E402
 from memecoin.collect.solana import HeliusReader  # noqa: E402
 from memecoin.collect.group_c import load_group_c  # noqa: E402
+from memecoin.collect.common import write_csv  # noqa: E402
 from memecoin.collect.solana_swaps import FIELDS, SKIP_REASONS, decode_swap  # noqa: E402
+
+# Đếm dòng theo `trader_status`, dùng cho các cột trong manifest (2026-12-04: thiếu các cột này
+# làm DictWriter lỗi giữa lúc ghi đè manifest → manifest cụt; nay ghi nguyên tử + giữ mọi cột sẵn có).
+STATUSES = ("exact_signer", "exact_not_signer", "route_signer_assumed", "fee_payer_assumed", "unclear")
+DECODED_WITH = "reader_fix_2026-12-02"
 
 CREDITS_PER_CALL = 10   # ước tính, chưa xác minh
 
@@ -83,10 +89,13 @@ def main() -> int:
     mfields = ["token_address", "pool_address", "split", "cutoff", "window_start", "window_end_exclusive",
                "transactions", "swaps", "swaps_partial", "stop_reason", "error", "sort_order", "cap_basis", "cap",
                "covered_from", *[f"skip_{r}" for r in SKIP_REASONS],
-               "trader_fee_payer_assumed", "network_requests", "seconds", "est_credits", "collected_at"]
+               "trader_fee_payer_assumed", "network_requests", "seconds", "est_credits", "collected_at",
+               *[f"trader_{s}" for s in STATUSES if s != "fee_payer_assumed"], "decoded_with"]
     done: dict[str, dict] = {}
     if manifest_path.exists():
-        done = {r["pool_address"]: r for r in csv.DictReader(manifest_path.open(encoding="utf-8"))}
+        reader = csv.DictReader(manifest_path.open(encoding="utf-8"))
+        done = {r["pool_address"]: r for r in reader}
+        mfields += [f for f in (reader.fieldnames or []) if f not in mfields]  # giữ cột do script khác thêm
     tokens = pick_tokens(args.skip + args.limit, tuple(args.splits), args.group_c)[args.skip:]
     if args.pool:
         tokens = [t for t in tokens if t["pool_address"] in set(args.pool)]
@@ -140,11 +149,10 @@ def main() -> int:
             "trader_fee_payer_assumed": sum(r["trader_status"] == "fee_payer_assumed" for r in rows),
             "network_requests": calls, "seconds": round(time.monotonic() - started, 1),
             "est_credits": calls * CREDITS_PER_CALL,
-            "collected_at": records[0]["collected_at"] if records else ""}
-        with manifest_path.open("w", newline="", encoding="utf-8") as f:
-            w = csv.DictWriter(f, fieldnames=mfields)
-            w.writeheader()
-            w.writerows(done.values())
+            "collected_at": records[0]["collected_at"] if records else "",
+            **{f"trader_{s}": sum(r["trader_status"] == s for r in rows) for s in STATUSES},
+            "decoded_with": DECODED_WITH}
+        write_csv(manifest_path, list(done.values()), mfields)  # nguyên tử: lỗi giữa chừng giữ bản cũ
         d = done[t["pool_address"]]
         print(f"{t['token_address'][:8]} {t['split']} cutoff={t['cutoff']}: tx={d['transactions']} swap={d['swaps']} "
               f"partial={d['swaps_partial']} gọi={calls} {d['seconds']}s", flush=True)

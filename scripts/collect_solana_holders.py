@@ -1,6 +1,6 @@
 """Dựng holder snapshot Solana (Token-2022) tại cutoff cho token A/B và đối chiếu N tài khoản lớn nhất.
 
-Script làm gì (sinh viên duyệt 02/12; module `memecoin.collect.solana_holders` giải thích cách dựng và kiểm):
+Script làm gì (module `memecoin.collect.solana_holders` giải thích cách dựng và kiểm):
 - `--phase count`: với mỗi token, hỏi chương trình token của mint (`getAccountInfo`, 1 credit) và đếm số giao
   dịch tham chiếu mint từ lúc tạo tới hết ngày cutoff bằng chế độ chỉ chữ ký (10 credit/1.000). Ghi `plan.csv`.
   Token SPL cổ điển bỏ (bài thử 01/12: lệnh `Transfer` không ghi mint nên sót rất nhiều), không đếm.
@@ -22,6 +22,7 @@ Chạy:
 from __future__ import annotations
 
 import argparse
+import os
 import csv
 import json
 import shutil
@@ -81,6 +82,8 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--include-classic", action="store_true", help="chẩn đoán: dựng cả token SPL cổ điển (không vào bảng chính)")
     p.add_argument("--output", default=str(OUT.relative_to(ROOT)))
     p.add_argument("--offline", action="store_true")
+    p.add_argument("--provider", choices=["helius", "solanatracker"], default="helius",
+                   help="nguồn RPC; solanatracker (đang thử, 07/12) bắt buộc --output khác thư mục mặc định")
     return p.parse_args()
 
 
@@ -117,7 +120,7 @@ def window(token: dict[str, str]) -> tuple[int, int]:
 
 
 def free_gb() -> float:
-    return shutil.disk_usage("/System/Volumes/Data").free / 1e9
+    return shutil.disk_usage(ROOT).free / 1e9
 
 
 def load_ledger(out: Path, budget: int) -> CreditLedger:
@@ -131,7 +134,8 @@ def save_ledger(out: Path, ledger: CreditLedger, note: str) -> None:
     history = json.loads(path.read_text(encoding="utf-8")).get("runs", []) if path.exists() else []
     history.append({"at": utc_now(), "note": note, "spent_estimate_total": ledger.spent, "fresh_calls": ledger.calls})
     write_json(path, {"budget": ledger.budget, "spent_estimate": ledger.spent, "runs": history[-200:],
-                      "basis": "Helius credits (docs đọc 2026-12-02): full 10/100 tx, chữ ký 10/lần, RPC thường 1/lần"})
+                      "basis": "ước tính theo bảng TFA_PRICING của solana_holders.py (Helius: full 10/100 tx, chữ ký 10/lần; "
+                               "Solana Tracker: 5/lần gọi getTransactionsForAddress; RPC thường 1/lần)"})
 
 
 def phase_count(args: argparse.Namespace, api: HeliusHolders, out: Path, tokens: list[dict[str, str]]) -> None:
@@ -146,22 +150,30 @@ def phase_count(args: argparse.Namespace, api: HeliusHolders, out: Path, tokens:
             continue
         start, end = window(token)
         row.update({"start": start, "end_exclusive": end})
-        before, hits = api.ledger.spent, api.client.cache_hits
-        program = api.token_program(mint)
-        row["token_program"] = program
-        if program != TOKEN_2022:
-            row["status"] = "spl_token_classic" if program == SPL_TOKEN else "token_program_unknown"
-        else:
-            counted = api.count_history(mint, start, end, args.count_cap)
-            row.update({"history_count": counted["count"], "history_count_complete": counted["complete"],
-                        "history_over_count_cap": counted["over_cap"], "count_pages": counted["pages"], "status": "counted"})
+        before, hits = api.ledger.spent, api.cache_hits
+        try:
+            program = api.token_program(mint)
+            row["token_program"] = program
+            if program != TOKEN_2022:
+                row["status"] = "spl_token_classic" if program == SPL_TOKEN else "token_program_unknown"
+            else:
+                counted = api.count_history(mint, start, end, args.count_cap)
+                row.update({"history_count": counted["count"], "history_count_complete": counted["complete"],
+                            "history_over_count_cap": counted["over_cap"], "count_pages": counted["pages"],
+                            "status": "counted"})
+        except CollectionError as exc:
+            # Sửa 09/12: một lỗi mạng (429, mất kết nối) không còn làm dừng cả bước đếm. Token lỗi KHÔNG ghi vào
+            # plan.csv, nên lần chạy lại sẽ đếm lại nó (phần đã gọi đọc từ cache).
+            save_ledger(out, api.ledger, f"count {mint} lỗi")
+            print(f"[{i}/{len(tokens)}] {token['split']} {mint[:10]} LỖI đếm: {str(exc)[:200]}", flush=True)
+            continue
         row["count_credits"] = api.ledger.spent - before
         plan_rows.append(row)
         # Ghi sau MỖI token: bị ngắt giữa chừng vẫn giữ kế hoạch và sổ credit của các token đã đếm.
         merge_csv(out / "plan.csv", PLAN_FIELDS, [row], {mint})
         save_ledger(out, api.ledger, f"count {mint}")
         print(f"[{i}/{len(tokens)}] {token['split']} {mint[:10]} {row['status']} n={row.get('history_count')} "
-              f"credit={row['count_credits']} cache_hits={api.client.cache_hits - hits} credit_total={api.ledger.spent}",
+              f"credit={row['count_credits']} cache_hits={api.cache_hits - hits} credit_total={api.ledger.spent}",
               flush=True)
 
 
@@ -179,7 +191,7 @@ def build_token(args: argparse.Namespace, api: HeliusHolders, token: dict[str, s
                 tolerance: float) -> tuple[dict[str, Any], list[dict[str, Any]], list[dict[str, Any]], dict[str, Any]]:
     """Dựng + đối chiếu một token. Trả (dòng manifest, hàng snapshot, hàng tài khoản, tóm tắt JSON)."""
     mint, started = token["token_address"], time.monotonic()
-    requests_before, credits_before = api.client.network_requests, api.ledger.spent
+    requests_before, credits_before = api.network_requests, api.ledger.spent
     start, end = window(token)
     replay = HolderReplay(mint=mint, cutoff_end=end)
     meta = api.replay_history(replay, start, end, max_transactions=args.max_history_tx + 1)
@@ -227,7 +239,7 @@ def build_token(args: argparse.Namespace, api: HeliusHolders, token: dict[str, s
              "supply_model": "token_balance_delta", "transfers": replay.transactions,
              "transfers_partial": not history_complete, "liquidity_status": "not_applicable",
              "lp_status": "not_applicable", "holders_reconstructed": bool(rows),
-             "network_requests": api.client.network_requests - requests_before,
+             "network_requests": api.network_requests - requests_before,
              "rpc_requests": len(checks), "seconds": round(time.monotonic() - started, 2),
              "error": "" if meta["complete"] else meta["stop_reason"], "selected_group": token["selected_group"],
              "cutoff": token["cutoff"], "token_program": plan.get("token_program"),
@@ -326,12 +338,31 @@ def main() -> None:
     chains = yaml.safe_load((ROOT / "configs/chains.yaml").read_text(encoding="utf-8"))
     config = chains["solana"]
     tolerance = float(chains["common"]["holder_snapshot"]["max_mismatch_share_of_supply"])
-    client = HttpClient(ROOT, "helius", config["rpc"]["max_requests_per_second"], max_requests=args.max_requests,
-                        offline=args.offline, max_attempts=6)
     out = ROOT / args.output
+    std_client = None
+    if args.provider == "helius":
+        client = HttpClient(ROOT, "helius", config["rpc"]["max_requests_per_second"], max_requests=args.max_requests,
+                            offline=args.offline, max_attempts=6)
+        url = HeliusReader(client, config).url
+    else:
+        # Nguồn phụ đang thử: không bao giờ ghi chung thư mục với kết quả Helius (tránh trộn hai nguồn).
+        if out.resolve() == OUT.resolve():
+            raise SystemExit("--provider solanatracker phải đi kèm --output thư mục riêng.")
+        rpc = config["rpc_solanatracker"]
+        key = os.environ.get(rpc["key_env"], "")
+        if not key and not args.offline:
+            raise SystemExit(f"Thiếu {rpc['key_env']} trong .env.")
+        client = HttpClient(ROOT, rpc["provider"], rpc["max_requests_per_second"], max_requests=args.max_requests,
+                            offline=args.offline, max_attempts=6, secrets=(key,) if key else ())
+        # Phương thức thường đi khoá nhịp riêng (provider "<tên>_std"): tổng 1 + 4 = 5 lần/giây = giới hạn chung.
+        std_client = HttpClient(ROOT, rpc["provider"] + "_std", rpc["std_requests_per_second"],
+                                max_requests=args.max_requests, offline=args.offline, max_attempts=6,
+                                secrets=(key,) if key else ())
+        url = f"{rpc['base_url']}?{rpc['key_param']}={key or '<redacted>'}"
     out.mkdir(parents=True, exist_ok=True)
     ledger = load_ledger(out, args.budget_credits)
-    api = HeliusHolders(client, HeliusReader(client, config).url, ledger, config["max_supported_transaction_version"])
+    api = HeliusHolders(client, url, ledger, config["max_supported_transaction_version"], pricing=args.provider,
+                        std_client=std_client)
     tokens = load_tokens(args)
     started = time.monotonic()
     try:
@@ -345,7 +376,8 @@ def main() -> None:
         compress_fresh(ROOT, api.ledger)
         save_ledger(out, api.ledger, f"{args.phase} kết thúc")
         print(json.dumps({"phase": args.phase, "tokens": len(tokens), "credit_estimate_total": ledger.spent,
-                          **client.stats(), "seconds": round(time.monotonic() - started, 1)}, ensure_ascii=False))
+                          **client.stats(), **({"std_" + k: v for k, v in std_client.stats().items()} if std_client else {}),
+                          "seconds": round(time.monotonic() - started, 1)}, ensure_ascii=False))
 
 
 if __name__ == "__main__":

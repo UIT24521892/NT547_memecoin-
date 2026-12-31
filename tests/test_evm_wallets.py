@@ -4,7 +4,10 @@ from __future__ import annotations
 from types import SimpleNamespace
 from typing import Any
 
-from memecoin.collect.evm_wallets import first_activity, paged_rows, summarize_creator
+import pytest
+
+from memecoin.collect.evm_wallets import creator_tokentx, first_activity, fresh_verdict_determined, paged_rows, summarize_creator
+from memecoin.collect.http import CollectionError
 
 TOKEN, OTHER, HOOK = "0x" + "aa" * 20, "0x" + "bb" * 20, "0x" + "cc" * 20
 LAUNCH = "0x" + "dd" * 20
@@ -84,3 +87,92 @@ def test_paged_rows_dừng_khi_trang_thiếu_và_báo_chưa_đủ_khi_hết_tran
     r = paged_rows(FakeReader({("txlist", 1): full, ("txlist", 2): full}), "txlist", "0xabc", 10, END,
                    page_size=2, max_pages=2)
     assert not r["complete"] and r["calls"] == 2
+
+
+class WindowReader:
+    """Reader giả mô phỏng Blockscout: lọc theo startblock/endblock, phân trang, lỗi khi page × offset > cửa sổ."""
+    def __init__(self, blocks: list[int], window: int) -> None:
+        self.rows = [{"blockNumber": str(b), "timeStamp": str(b), "hash": f"t{i}"} for i, b in enumerate(blocks)]
+        self.window, self.calls = window, []
+        self.key, self.url = "k", "u"
+        self.client = SimpleNamespace(request=self.request, network_requests=0)
+
+    def request(self, method: str, url: str, params: dict[str, Any]):
+        self.calls.append(dict(params))
+        page, size = params["page"], params["offset"]
+        if page * size > self.window:  # đúng thông điệp lỗi Blockscout trả ngày 2026-12-06
+            return SimpleNamespace(data={"status": "0", "message": "Result window is too large", "result": None},
+                                   raw_ref="r", collected_at="c")
+        sel = [r for r in self.rows if params["startblock"] <= int(r["blockNumber"]) <= params["endblock"]]
+        chunk = sel[(page - 1) * size: page * size]
+        return SimpleNamespace(data={"status": "1" if chunk else "0", "message": "m", "result": chunk},
+                               raw_ref="r", collected_at="c")
+
+
+def test_paged_rows_vượt_cửa_sổ_đọc_tiếp_theo_block_không_thiếu_không_trùng() -> None:
+    blocks = [1, 1, 2, 3, 3, 3, 4, 5, 5, 6, 7, 7, 8]          # 13 dòng, cửa sổ 4 dòng (2 trang × 2)
+    reader = WindowReader(blocks, window=4)
+    r = paged_rows(reader, "txlist", "0xabc", 100, 10**9, page_size=2, max_pages=20, result_window=4)
+    assert r["complete"] and [x["hash"] for x in r["rows"]] == [f"t{i}" for i in range(13)]
+    assert all(c["page"] * c["offset"] <= 4 for c in reader.calls)   # không bao giờ hỏi quá cửa sổ
+    assert {c["startblock"] for c in reader.calls} > {0}             # có dùng con trỏ block
+
+
+def test_paged_rows_vượt_cửa_sổ_vẫn_giữ_trần_số_dòng() -> None:
+    r = paged_rows(WindowReader(list(range(1, 30)), window=4), "txlist", "0xabc", 100, 10**9,
+                   page_size=2, max_pages=5, result_window=4)
+    assert not r["complete"] and len(r["rows"]) >= 10            # đủ 5 × 2 dòng ⇒ high_activity
+
+
+def test_paged_rows_cả_cửa_sổ_một_block_thì_báo_lỗi() -> None:
+    with pytest.raises(CollectionError):
+        paged_rows(WindowReader([5] * 9, window=4), "txlist", "0xabc", 100, 10**9, page_size=2, max_pages=20, result_window=4)
+
+
+
+class AlwaysHttp500Reader(WindowReader):
+    """tokentx luôn HTTP 500 (Blockscout Base, 2026-12-06: một bản ghi cố định làm lỗi cả trang 1 dòng)."""
+    def request(self, method: str, url: str, params: dict[str, Any]):
+        if params["action"] == "tokentx":
+            raise CollectionError("blockscout_base: HTTP 500 sau 6 lần thử; raw=r")
+        return super().request(method, url, params)
+
+
+def test_creator_tokentx_lỗi_khi_creator_high_activity_thì_ghi_lỗi_đi_tiếp() -> None:
+    r, err = creator_tokentx(AlwaysHttp500Reader([1, 2], window=100), "0xabc", 100, 10**9, txlist_complete=False,
+                             page_size=2, max_pages=5)
+    assert r["rows"] == [] and not r["complete"] and "HTTP 500" in err
+
+
+def test_creator_tokentx_lỗi_khi_creator_eoa_thì_vẫn_báo_lỗi() -> None:
+    with pytest.raises(CollectionError):
+        creator_tokentx(AlwaysHttp500Reader([1, 2], window=100), "0xabc", 100, 10**9, txlist_complete=True,
+                        page_size=2, max_pages=5)
+    r, err = creator_tokentx(WindowReader([1, 2, 3], window=100), "0xabc", 100, 10**9, txlist_complete=True,
+                             page_size=2, max_pages=5)
+    assert err == "" and r["complete"] and len(r["rows"]) == 3
+
+
+class TokentxTimeoutReader(FakeReader):
+    """tokentx luôn lỗi (Cloudflare 524 với ví rất nhiều giao dịch, Blockscout Base 2026-12-06)."""
+    def request(self, method: str, url: str, params: dict[str, Any]):
+        if params["action"] == "tokentx":
+            self.calls.append(dict(params))
+            raise CollectionError("blockscout_base: HTTP 524 sau 6 lần thử; raw=r")
+        return super().request(method, url, params)
+
+
+def test_first_activity_thiếu_một_nguồn_thì_là_cận_trên_có_ghi_chú() -> None:
+    a = first_activity(TokentxTimeoutReader({("txlist", 1): [{"timeStamp": "500"}]}), "0xabc")
+    assert a["first_activity_ts"] == 500 and a["first_activity_incomplete"] and "tokentx:error" in a["notes"]
+    with pytest.raises(CollectionError):                     # không nguồn nào có bản ghi mà có nguồn lỗi
+        first_activity(TokentxTimeoutReader({}), "0xabc")
+    assert not first_activity(FakeReader({("txlist", 1): [{"timeStamp": "5"}]}), "0xabc")["first_activity_incomplete"]
+
+
+def test_cận_trên_chỉ_chắc_khi_đã_là_không_mới() -> None:
+    incomplete = {"first_activity_incomplete": True}
+    assert fresh_verdict_determined(incomplete, False)        # cận trên đã "không mới" → mốc thật càng không mới
+    assert not fresh_verdict_determined(incomplete, True)     # "mới" có thể đổi khi biết nguồn thiếu
+    assert not fresh_verdict_determined(incomplete, None)
+    assert fresh_verdict_determined({"first_activity_incomplete": False}, True)

@@ -14,6 +14,20 @@ import numpy as np
 import pandas as pd
 
 
+def extend_candles(base: pd.DataFrame, extra: pd.DataFrame) -> pd.DataFrame:
+    """Nối nến `extra` (đợt thu sau) vào `base`; trùng (pool_address, ts) thì GIỮ dòng của `base`.
+
+    Đợt 1 thắng để nhãn train/validation không thể đổi khi thêm đợt 2. Không sửa hai đầu vào; `ts` ở cả hai là datetime UTC.
+    Kết quả sắp theo pool_address, ts và reset index."""
+    key = ["pool_address", "ts"]
+    if len(extra):
+        extra = extra.drop_duplicates(key, keep="first")
+        seen = pd.MultiIndex.from_frame(base[key])
+        extra = extra[~pd.MultiIndex.from_frame(extra[key]).isin(seen)]
+    out = pd.concat([base, extra], ignore_index=True)
+    return out.sort_values(key, kind="stable").reset_index(drop=True)
+
+
 def cutoff_close(candles: pd.DataFrame, cutoff: pd.Timestamp) -> float:
     """Giá đóng cửa của nến ngày tại cutoff (nếu thiếu thì nến gần nhất trước đó; không có thì NaN)."""
     before = candles[candles["ts"] <= cutoff].sort_values("ts")

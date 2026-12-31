@@ -1,0 +1,15 @@
+param,value,is_default,flagged_days,verifiable_days,event_days,event_pools,zero_risk_days,circular_days,coordinated_days,event_makers
+screening.volume_change_pct_gt,300,False,9,9,6,6,4,3,0,19
+screening.volume_change_pct_gt,500,True,7,7,5,5,3,3,0,16
+screening.volume_change_pct_gt,1000,False,4,4,3,3,2,1,0,4
+screening.abs_return_pct_lt,2,False,4,4,3,3,2,2,0,5
+screening.abs_return_pct_lt,5,True,7,7,5,5,3,3,0,16
+screening.abs_return_pct_lt,10,False,17,17,8,8,6,3,0,23
+zero_risk.max_imbalance_pct,1,False,7,7,4,4,2,3,0,15
+zero_risk.max_imbalance_pct,2,True,7,7,5,5,3,3,0,16
+zero_risk.max_imbalance_pct,5,False,7,7,5,5,3,3,0,16
+circular_volume.min_share_pct,95,False,7,7,5,5,3,3,0,16
+circular_volume.min_share_pct,99,True,7,7,5,5,3,3,0,16
+artifact_only_filters.enabled,False,True,7,7,5,5,3,3,0,16
+artifact_only_filters.enabled,True,False,7,7,5,5,3,3,0,16
+circular_volume.comparison,>,False,7,7,5,5,3,3,0,16

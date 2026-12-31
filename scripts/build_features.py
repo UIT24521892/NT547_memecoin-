@@ -28,6 +28,7 @@ from memecoin.features.creator import (creator_deploy_features, creator_features
 from memecoin.features.fresh_wallet import first_receipts, fresh_wallet_features  # noqa: E402
 from memecoin.features.holder import USABLE_QUALITY, holder_features, holder_growth  # noqa: E402
 from memecoin.collect.raw_store import read_raw  # noqa: E402
+from memecoin.collect.evm_swaps import dropped_log_share, usable_for_analysis  # noqa: E402
 from memecoin.features.liquidity import liquidity_features, quote_usd_price  # noqa: E402
 from memecoin.features.reserves import (concentrated_quote_reserve, concentrated_spot_price, decode_swap_state,  # noqa: E402
                                         find_log, find_transaction, quote_is_token1, v2_quote_reserves, vault_balance,
@@ -44,6 +45,8 @@ EVM = ("ethereum", "base")
 ALLOWED = ("train", "validation")
 KEYS = ["chain", "token_address", "pool_address", "split", "group", "cutoff"]
 INPUTS: dict[str, dict[str, Any]] = {}  # file đầu vào đã đọc: số byte, sha256
+HOLDER_SOURCE: dict[str, str] = {}  # token → nguồn holder snapshot (evm_logs / helius / solanatracker)
+ST_HOLDER_GLOB = "solana_holders_st_2026-12-*"  # đầu ra collect_solana_holders.py --provider solanatracker (07–09/12)
 
 
 def pinned(path: Path, **kwargs: Any) -> pd.DataFrame:
@@ -104,7 +107,8 @@ def load_swaps(token: Any, window_start: pd.Timestamp, sol_manifest: pd.DataFram
     if not (base.with_suffix(".json").exists() and base.with_suffix(".csv").exists()):
         return None, False, "no_swap_file"
     meta = json.loads(base.with_suffix(".json").read_text())
-    if not meta.get("complete") or meta.get("swaps_partial"):
+    # Pool bỏ ≤ ngưỡng log Swap không giải mã được vẫn dùng (thresholds.yaml data_quality, chốt 2026-12-06)
+    if not usable_for_analysis(meta, float(load_config("thresholds.yaml")["data_quality"]["evm_swap_max_dropped_log_share"])):
         return None, False, "incomplete_or_partial"
     swaps = pinned(base.with_suffix(".csv"))
     if len(swaps) != int(meta["swaps"]):
@@ -131,11 +135,39 @@ def load_holders() -> tuple[dict[str, pd.DataFrame], dict[str, str], dict[str, d
         quality.update(pinned(base / "manifest.csv", dtype=str).set_index("token_address")["quality"].dropna().to_dict())
         creators.update(pinned(base / "creator_history.csv", dtype=str).set_index("token_address").to_dict("index"))
         lps.update(pinned(base / "lp_summary.csv", dtype=str).set_index("token_address").to_dict("index"))
+    HOLDER_SOURCE.update({t: "evm_logs" for t in snaps})
     sol = INTERIM / "solana_holders"
     if (sol / "holder_snapshots.csv").exists() and (sol / "manifest.csv").exists():
         snaps.update({t: g for t, g in pinned(sol / "holder_snapshots.csv", dtype=str).groupby("token_address")})
-        quality.update(pinned(sol / "manifest.csv", dtype=str).set_index("token_address")["quality"].dropna().to_dict())
+        helius = pinned(sol / "manifest.csv", dtype=str).set_index("token_address")["quality"].dropna().to_dict()
+        quality.update(helius)
+        HOLDER_SOURCE.update({t: "helius" for t in helius})
+    load_solanatracker_holders(snaps, quality)
     return snaps, quality, creators, lps
+
+
+def load_solanatracker_holders(snaps: dict[str, pd.DataFrame], quality: dict[str, str]) -> None:
+    """Holder Solana của 90 token mở rộng, dựng qua Solana Tracker (2026-12-07).
+
+    Mỗi token chỉ lấy MỘT nguồn: token đã có kết quả Helius thì giữ Helius. Các thư mục Solana Tracker
+    (lượt 07/12 và các luồng 09/12) có thể cùng chứa một token: bỏ dòng `collection_error` (lỗi mạng, không
+    phải kết quả), còn lại lấy thư mục đầu theo thứ tự tên. Các bản trùng đọc từ cùng cache nên giống nhau.
+    """
+    picked: dict[str, tuple[str, str]] = {}  # token → (thư mục, quality)
+    for folder in sorted(p for p in INTERIM.glob(ST_HOLDER_GLOB) if p.is_dir()):
+        if not (folder / "manifest.csv").exists() or not (folder / "holder_snapshots.csv").exists():
+            continue
+        manifest = pinned(folder / "manifest.csv", dtype=str)
+        manifest = manifest[manifest["fail_reason"].fillna("") != "collection_error"]
+        for row in manifest.itertuples():
+            if row.token_address not in quality and row.token_address not in picked:
+                picked[row.token_address] = (folder.name, row.quality)
+    for name in sorted({folder for folder, _ in picked.values()}):
+        own = {t for t, (folder, _) in picked.items() if folder == name}
+        table = pinned(INTERIM / name / "holder_snapshots.csv", dtype=str)
+        snaps.update({t: g for t, g in table[table["token_address"].isin(own)].groupby("token_address")})
+    quality.update({t: grade for t, (_, grade) in picked.items() if isinstance(grade, str)})
+    HOLDER_SOURCE.update({t: "solanatracker" for t in picked})
 
 
 def load_wallets() -> tuple[dict[str, pd.DataFrame], dict[str, dict]]:
@@ -165,16 +197,19 @@ def quote_decimals(swaps: pd.DataFrame | None) -> int | None:
     return found.pop() if len(found) == 1 else None
 
 
-def indicator_counts() -> pd.DataFrame:
-    """Số ngày wash/LPI đã xác minh bằng swap, lấy từ kết quả indicator (đã cắt as-of cutoff)."""
+def indicator_counts(base: Path = INTERIM / "indicators") -> pd.DataFrame:
+    """Số ngày wash/LPI đã xác minh bằng swap, lấy từ kết quả indicator (đã cắt as-of cutoff).
+
+    `base`: thư mục kết quả indicator; tập test dùng `indicators_test/` (run_wash_trading/run_lpi --test-prep).
+    """
     def read(name: str, count: str, status: str, bad: Any) -> pd.DataFrame:
         """Kết quả A/B, cộng nhóm C (cùng schema). Pool trùng: file group_c thắng (có swap, file A/B chỉ có nến).
 
         Pool chưa có swap có dòng với số đếm 0, không phải "0 sự kiện" → đặt NaN theo cột trạng thái của file C.
         """
         columns = ["pool_address", count]
-        frames = [pinned(INTERIM / "indicators" / name, usecols=columns)]
-        group_c = INTERIM / "indicators/group_c" / name
+        frames = [pinned(base / name, usecols=columns)]
+        group_c = base / "group_c" / name
         if group_c.exists():
             c = pinned(group_c, usecols=[*columns, status])
             c.loc[bad(c[status]), count] = float("nan")
@@ -298,10 +333,15 @@ def build_row(token: Any, th: dict, day: dict, hour: dict, sol_manifest: pd.Data
     usd = float(past_days.loc[wt.to_utc_ts(past_days["ts"]) >= window_start, "volume_usd"].sum())
     take(trading_graph_features(swaps, token.cutoff, th, window_complete=complete, volume_usd_window=usd))
     row["tg_status"] = reason
+    meta_path = INTERIM / ("evm_swaps_c" if token.group == "C" else "evm_swaps") / token.chain / "pools" / f"{token.pool_address}.json"
+    # không có tiền tố nhóm feature nên run_model không đưa vào model; chỉ để báo cáo chất lượng dữ liệu
+    row["swap_dropped_log_share"] = (dropped_log_share(json.loads(meta_path.read_text()))
+                                     if token.chain != "solana" and meta_path.exists() else None)
 
     snap, grade = snaps.get(token.token_address), quality.get(token.token_address)
     take(holder_features(snap, token.cutoff, th, quality=grade))
     row["hc_quality"] = grade
+    row["hc_source"] = HOLDER_SOURCE.get(token.token_address)  # không có tiền tố feature số: chỉ để truy nguồn
     path = INTERIM / "evm_onchain" / token.chain / "tokens" / token.token_address / "transfers.csv"
     transfers = None
     if token.chain in EVM and token.group in ("A", "B") and path.exists():
@@ -353,11 +393,22 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--splits", nargs="+", default=list(ALLOWED))
     parser.add_argument("--output", type=Path, default=OUT)
+    parser.add_argument("--test-prep", action="store_true",
+                        help="CHỈ chuẩn bị tập test (docs/TEST_PROTOCOL.md bước 3): A/B split test, feature <= cutoff, "
+                             "không tính nhãn; ghi vào data/processed/test_run/features_test/")
     args = parser.parse_args()
-    if set(args.splits) - set(ALLOWED):
-        raise SystemExit(f"Chỉ được chạy {ALLOWED}; tập test để dành cho bước model.")
+    indicator_base = INTERIM / "indicators"
+    if args.test_prep:
+        if args.output != OUT:
+            raise SystemExit("--test-prep có thư mục đầu ra cố định, không dùng --output.")
+        args.splits, args.output = ["test"], ROOT / "data/processed/test_run/features_test"
+        indicator_base = INTERIM / "indicators_test"
+    elif set(args.splits) - set(ALLOWED):
+        raise SystemExit(f"Chỉ được chạy {ALLOWED}; tập test chuẩn bị bằng --test-prep.")
     th = load_config("thresholds.yaml")
     tokens = load_tokens(args.splits)
+    if args.test_prep:
+        tokens = tokens[tokens["group"].isin(["A", "B"])].reset_index(drop=True)
     day, hour = load_candles()
     sol_manifest = pd.concat([pinned(INTERIM / name / "manifest.csv", dtype=str)
                               for name in ("solana_swaps", "solana_swaps_c") if (INTERIM / name / "manifest.csv").exists()]
@@ -368,7 +419,7 @@ def main() -> None:
     if creator_file.exists():
         SOLANA_CREATORS.update(pinned(creator_file, dtype=str).set_index("token_address").to_dict("index"))
     rows = [build_row(t, th, day, hour, sol_manifest, snaps, quality, creators, lps, activity, deployments) for t in tokens.itertuples()]
-    table = pd.DataFrame(rows).merge(indicator_counts(), left_on="pool_address", right_index=True, how="left")
+    table = pd.DataFrame(rows).merge(indicator_counts(indicator_base), left_on="pool_address", right_index=True, how="left")
     table.loc[table["tg_available"] != 1, ["tg_n_wash_event_days", "tg_n_lpi_event_days"]] = float("nan")
     args.output.mkdir(parents=True, exist_ok=True)
     table.to_csv(args.output / "features.csv", index=False)

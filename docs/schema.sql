@@ -1,8 +1,7 @@
--- Schema dữ liệu đồ án (DuckDB). Thiết kế 2026-11-12 [claude], sinh viên duyệt cùng DATA_CARD 2026-11-12.
--- Dựa trên AGENTS.md Mục 6, thêm cột truy nguyên (nguồn, ngày thu, file raw) và bảng mẫu/cutoff.
+-- Schema dữ liệu của đồ án (DuckDB): bảng dữ liệu thu, bảng mẫu/cutoff và bảng nhãn, kèm cột truy nguyên.
 -- Quy ước:
 --   * Thời gian là TIMESTAMP UTC. Ngày (DATE) là ngày UTC.
---   * Địa chỉ EVM lưu chữ thường; địa chỉ Solana GIỮ NGUYÊN hoa thường (DATASET_NOTES Mục 3).
+--   * Địa chỉ EVM lưu chữ thường; địa chỉ Solana GIỮ NGUYÊN hoa thường.
 --   * Lượng token lưu dạng chuỗi số nguyên gốc (raw, chưa chia decimals) + decimals,
 --     để không mất chính xác; cột *_ui là số đã chia, chỉ để đọc.
 --   * Mọi bảng dữ liệu thu được có `source`, `collected_at`, `raw_ref` (đường dẫn file trong data/raw/).
@@ -133,11 +132,11 @@ CREATE TABLE IF NOT EXISTS creator_history (
     PRIMARY KEY (chain, creator, token_address)
 );
 
--- Mẫu nghiên cứu: mỗi token đúng 1 cutoff (PLAN Mục 5.3)
+-- Mẫu nghiên cứu: mỗi token đúng 1 cutoff
 CREATE TABLE IF NOT EXISTS samples (
     chain           VARCHAR   NOT NULL,
     token_address   VARCHAR   NOT NULL,
-    pool_address    VARCHAR   NOT NULL,          -- pool chính: thanh khoản lớn nhất tại cutoff
+    pool_address    VARCHAR   NOT NULL,          -- pool được giữ của token: A/B là pool gặp trước theo thứ tự xáo có seed; C là pool thanh khoản lớn nhất lúc thu
     sample_group    VARCHAR   NOT NULL,          -- A | B | C (D gán sau từ nhãn rule)
     group_rule      VARCHAR   NOT NULL,          -- lý do xếp nhóm; nhóm A chỉ dùng dữ liệu <= cutoff
     cutoff          DATE      NOT NULL,
@@ -153,7 +152,7 @@ CREATE TABLE IF NOT EXISTS labels (
     event_time      TIMESTAMP NOT NULL,
     source          VARCHAR   NOT NULL,          -- rule | manual | reference_rule (artifact paper)
     rule_version    VARCHAR,                     -- hash/phiên bản configs/thresholds.yaml khi source = rule
-    annotator       VARCHAR,                     -- người gán khi source = manual; KHÔNG ghi tên thật lên repo công khai
+    annotator       VARCHAR,                     -- người gán khi source = manual
     evidence        VARCHAR,                     -- tx hash / link explorer
     note            VARCHAR
 );

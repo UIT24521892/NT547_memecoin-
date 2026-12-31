@@ -1,6 +1,6 @@
 # Hướng dẫn kiểm tra thủ công (manual validation) từng bước
 
-Dành cho 2 bạn nhóm 13. Đọc hết file này một lượt (khoảng 20 phút) trước khi gán ca đầu tiên. Tiêu chí chi tiết nằm ở `docs/ANNOTATION_CODEBOOK.md` (nguồn chính; khi file này và codebook khác nhau thì theo codebook). Quy trình/file kỹ thuật: `validation/README_manual_validation.md`.
+Dành cho hai người gán nhãn. Đọc hết file này một lượt (khoảng 20 phút) trước khi gán ca đầu tiên. Tiêu chí chi tiết nằm ở `docs/ANNOTATION_CODEBOOK.md` (nguồn chính; khi file này và codebook khác nhau thì theo codebook). Tổng quan quy trình và danh sách file: `validation/README.md`.
 
 Số liệu mẫu: **73 ca** = **29 ca chung** (cả hai cùng gán, độc lập) + **22 ca riêng mỗi người**. Mỗi người gán **51 ca** (22 + 29). Kiểm tra lại số dòng trong file của bạn (không tính dòng tiêu đề) trước khi bắt đầu; nếu khác 51, báo người phân tích, đừng tự đoán.
 
@@ -8,7 +8,7 @@ Số liệu mẫu: **73 ca** = **29 ca chung** (cả hai cùng gán, độc lậ
 
 ## 1. Kiểm tay để làm gì
 
-Detector và các rule (wash trading, LPI, rug pull, pump & dump) chỉ là **máy đoán**. Để biết máy đoán đúng bao nhiêu (precision thực tế), cần người xem **bằng chứng hành vi công khai** (ví nào mua bán, pool ra sao, creator làm gì) rồi cho nhãn. Đây cũng là phần "không bao giờ cắt" của đồ án.
+Detector và các rule (wash trading, LPI, rug pull, pump & dump) chỉ là **máy đoán**. Để biết máy đoán đúng bao nhiêu (precision thực tế), cần người xem **bằng chứng hành vi công khai** (ví nào mua bán, pool ra sao, creator làm gì) rồi cho nhãn. Đây là phần bắt buộc của đồ án.
 
 - **Vì sao gán độc lập và mù?** Nếu bạn biết máy nói gì, hoặc biết bạn kia gán gì, bạn sẽ bị kéo theo, và con số precision/kappa mất ý nghĩa. Vì vậy file của bạn đã được lược bỏ tầng mẫu, loại sự kiện, điểm model. Bạn phải gán chỉ từ bằng chứng.
 - **Vì sao có ca "trông bình thường"?** Mẫu cố ý có cả ca rule/model chấm rủi ro thấp, token hợp lệ, token tăng mạnh nhưng không cờ. Nếu chỉ có ca đáng ngờ thì không đo được máy nhầm hay bỏ sót. **Đừng cho rằng ca nào cũng có vấn đề**: `legit` là nhãn hoàn toàn bình thường và quan trọng.
@@ -25,7 +25,7 @@ Detector và các rule (wash trading, LPI, rug pull, pump & dump) chỉ là **m�
 | Người 1 | `validation/blind_annotator1.csv` | `validation/dossiers/<sample_id>.md` |
 | Người 2 | `validation/blind_annotator2.csv` | như trên |
 
-**Người phân tích** (sửa 03/12 theo review) = agent (Claude Code/Codex) chạy script theo yêu cầu của nhóm. Hai bạn không tự chạy `compute_kappa.py` hay `make_relabel_files.py`. Trong lúc gán, agent không in điểm, cờ hay tên tầng của token trong mẫu ra khung chat.
+**Người phân tích** là người chạy script (có công cụ AI hỗ trợ lập trình) và không gán nhãn. Hai người gán không tự chạy `compute_kappa.py` hay `make_relabel_files.py`. Trong lúc gán, người phân tích không cho người gán biết điểm, cờ hay tên tầng của token trong mẫu.
 
 Cột bạn **được** điền (N = số của bạn): `annotatorN` (tên viết tắt), `label_annotatorN`, `note_annotatorN`. Các cột còn lại (`sample_id, chain, token_address, pool_address, question, event_day, facts, links, dossier`) **chỉ đọc**.
 
@@ -33,15 +33,10 @@ Cột bạn **được** điền (N = số của bạn): `annotatorN` (tên vi�
 
 Chúng chứa tầng mẫu, điểm model, kết luận của rule, hoặc ai được giao ca nào. Mở là phá tính mù, mẫu của bạn sẽ không dùng được.
 
-- `validation/sample.csv`
-- Cả thư mục `docs/reviews/` (các bản review có ghi mã ca kèm tầng mẫu)
-- **Mọi file khác trong `docs/` và `ppt_slide/`** ngoài `docs/ANNOTATION_CODEBOOK.md` (một số file như `FEATURES.md`, `EVM_ONCHAIN.md`, `INDICATORS_WASH.md`, `LOG.md`, `report_baocaocuoiky.md` có nhắc địa chỉ token trong mẫu kèm kết quả rule), cho tới khi xong lượt gán lại
-- `validation/ANALYST_NOTES.md`
-- `validation/sample_meta.json`
-- `validation/dossiers_meta.json`
-- `validation/warmup/ANALYST_WARMUP.md` (ghi chú người phân tích về 2 ca làm nóng)
-- `validation/kappa_report.md` (nếu sau này có): chỉ mở sau khi cả hai đã xong cả lượt 1 và lượt gán lại. Danh sách ca bất đồng do agent trích ra để họp
-- Mọi file output của model/detector, và `docs/INDICATORS_*.md`, `docs/LOG.md` phần nói về mẫu (nếu tò mò, đọc sau khi xong lượt 1 và lượt gán lại)
+- `validation/sample.csv`, `validation/sample_meta.json`, `validation/dossiers_meta.json` (không nằm trong bản công khai)
+- Mọi tài liệu khác trong `docs/`, `results/` và `report/` ngoài `docs/ANNOTATION_CODEBOOK.md`, cho tới khi xong lượt gán lại
+- `validation/kappa_report.md` (nếu sau này có): chỉ mở sau khi cả hai đã xong cả lượt 1 và lượt gán lại. Danh sách ca bất đồng do người phân tích trích ra để họp
+- Mọi file output của model/detector
 - File nhãn của người kia (`blind_annotator{số kia}.csv`, `relabel_annotator{số kia}.csv`)
 
 Cũng **không chạy lại** `make_validation_sample.py`, `make_dossiers.py` (có điểm đóng băng; xem README).
@@ -56,10 +51,10 @@ CSV là file bảng thuần chữ. Công cụ mở sai sẽ làm hỏng dữ li�
 - **Không đổi tên cột, không thêm/xoá cột.** Không đổi `sample_id`. Không xoá dòng. Sắp xếp lại dòng thì được trong Sheets miễn là **cả hàng** di chuyển cùng nhau (chọn cả bảng rồi sort); an toàn nhất là không sắp xếp.
 - **Nhãn viết thường đúng mã**: `clear`, `possible`, `legit`, `unclear` (không dấu cách thừa, không viết hoa).
 - Cẩn thận ngắt dòng trong ô: ghi chú nên một dòng.
-- Ghi chú không bắt đầu bằng `=`, `+`, `-`, `@`: Sheets/Excel sẽ hiểu là công thức (sửa 03/12 theo review).
+- Ghi chú không bắt đầu bằng `=`, `+`, `-`, `@`: Sheets/Excel sẽ hiểu là công thức.
 - Trong `facts`, "giá thay đổi tích luỹ từ ngày giao dịch đầy đủ đầu tiên": với token đã giao dịch từ trước khi dữ liệu nến bắt đầu, mốc là **nến đầu tiên trong dữ liệu (2026-05-26)**, không phải ngày token ra đời (codebook Mục 9).
 - Trong cột `facts`, số có hai kiểu: "+9,426.4%" (dấu phẩy ngăn nghìn) và "≤ -99,99%" (dấu phẩy thập phân). Đọc theo ngữ cảnh.
-- Cách nộp: file đi từ máy của bạn về thư mục `validation/` của repo chung, đúng tên `blind_annotatorN.csv`; báo người phân tích khi đã chép xong (file mù và hồ sơ chưa được git theo dõi, nên chép tay hoặc gửi trực tiếp).
+- Cách nộp: file đi từ máy của bạn về thư mục `validation/` của repo chung, đúng tên `blind_annotatorN.csv`; báo người phân tích khi đã chép xong.
 
 ### 2.4 Sao lưu
 
@@ -69,7 +64,7 @@ Trước khi gán: copy file thành `blind_annotatorN_goc.csv` để ngoài thư
 
 ## 3. Quy trình cho MỘT ca (ước lượng 15–20 phút)
 
-Thời lượng là **ước lượng** (reviewer đếm bước 16–22 phút/ca, chưa đo). Đo lại sau ngày đầu. **Trần 20 phút/ca**: hết giờ thì gán theo quy tắc nhãn (Mục 4) và ghi lý do vào note (sửa 03/12 theo review).
+Thời lượng là **ước lượng** (chưa đo). Đo lại sau ngày đầu. **Trần 20 phút/ca**: hết giờ thì gán theo quy tắc nhãn (Mục 4) và ghi lý do vào note.
 
 Ví dụ: bạn đang ở dòng có `sample_id = S01b2d0`.
 
@@ -143,9 +138,9 @@ Codebook Mục 2 là nguồn chính. Tóm tắt:
 - **Dùng từ**: "dấu hiệu", "rủi ro", "nhất quán với thao túng". **Không viết "lừa đảo", "scammer"** khi chưa có bằng chứng hành vi.
 - **Không doxxing**: không tìm tên/mạng xã hội cá nhân/danh tính chủ ví, không ghi chúng vào note. Chỉ dùng nhãn công khai của explorer cho contract/sàn/router/địa chỉ burn để loại trừ giải thích hợp lệ. Tin tức/niêm yết chỉ lấy từ thông báo chính thức của dự án hoặc sàn.
 - **Chỉ đọc**: không giao dịch, không kết nối ví (không bấm "Connect wallet"), không gọi hàm contract ("Write Contract" tuyệt đối không dùng), không nhận airdrop, không click link lạ trong trang token (có thể là trang giả mạo; chỉ dùng link explorer trong hồ sơ).
-- **Không ký (Sign) bất cứ giao dịch hay thông điệp nào**, không nhập seed phrase. Dùng trình duyệt hoặc hồ sơ trình duyệt (profile) không cài ví (MetaMask, Phantom) (sửa 03/12 theo review).
+- **Không ký (Sign) bất cứ giao dịch hay thông điệp nào**, không nhập seed phrase. Dùng trình duyệt hoặc hồ sơ trình duyệt (profile) không cài ví (MetaMask, Phantom).
 - Gán theo thông tin có thể thấy **tại thời điểm của ca**; chuyện xảy ra sau (token sập) chỉ ghi chú, không là bằng chứng duy nhất cho một sự kiện sớm hơn. Tab Holders và số dư ví trên explorer là trạng thái **hôm nay**: holder tại cutoff lấy từ hồ sơ; explorer chỉ dùng để xem nhãn công khai của địa chỉ và lịch sử giao dịch tới ngày của ca.
-- Bạn không biết rule đã xác nhận hay bác ca nào, kể cả ca có câu hỏi `wash_trading`. Với mọi loại câu hỏi, đừng mặc định `legit` hay `clear`; gán theo bằng chứng (sửa 03/12 theo review).
+- Bạn không biết rule đã xác nhận hay bác ca nào, kể cả ca có câu hỏi `wash_trading`. Với mọi loại câu hỏi, đừng mặc định `legit` hay `clear`; gán theo bằng chứng.
 
 ---
 
@@ -181,11 +176,11 @@ Giải thích 3 tầng các khái niệm cần thiết:
 - Etherscan/Basescan: trang token → tab *Transfers* (chuyển token), *Holders*, *Contract*; trang ví → *Transactions*, *Token Transfers (ERC-20)*. Giao dịch → *Logs* thấy sự kiện Swap, Mint, Burn.
 - Solscan: trang token → *Holders*, *Transfers*, *DeFi Activities*; trang ví → *Transfers*, *DeFi Activities*. Ví trả phí không chắc là người giao dịch: xem **số dư trước/sau** (Balance change) ở trang giao dịch.
 - GeckoTerminal (hồ sơ không có link; tự tìm bằng địa chỉ pool): xem biểu đồ, tab *Transactions*; lịch sử xa có thể không còn, đừng suy diễn khi không thấy.
-- Nhảy tới một ngày cũ và tìm giao dịch đầu tiên của ví: đường bấm chính xác chưa được thử (người phân tích sẽ thử trên token ngoài mẫu rồi bổ sung vào đây). Tạm thời: ở tab giao dịch của ví, sắp xếp từ cũ đến mới (hoặc đi tới trang cuối) để thấy giao dịch sớm nhất.
+- Nhảy tới một ngày cũ và tìm giao dịch đầu tiên của ví: đường bấm chính xác chưa được thử. Tạm thời: ở tab giao dịch của ví, sắp xếp từ cũ đến mới (hoặc đi tới trang cuối) để thấy giao dịch sớm nhất.
 
 **Mẹo nhận diện bot/market maker**: ví giao dịch hàng chục token khác nhau, rất nhiều giao dịch, mua bán cùng tx hoặc khối liền kề giữa hai pool (arbitrage) thường là bot hợp lệ (`possible` hoặc `legit`, không phải `clear` chỉ vì cân bằng mua/bán cao).
 
-**Thuật ngữ thêm** (sửa 03/12 theo review; mỗi dòng: trẻ 5 tuổi → học thuật → đời thường)
+**Thuật ngữ thêm** (mỗi dòng: trẻ 5 tuổi → học thuật → đời thường)
 
 - **Cutoff / cửa sổ của ca**: ngày chốt thông tin và khoảng ngày hồ sơ quan sát. Như "ngày chụp ảnh lớp" → mốc thời gian mà mọi số liệu trong hồ sơ dừng ở đó (swap chỉ tới cutoff) → như đóng sổ cuối ngày.
 - **Nến (candle) / volume**: một ô giá của một ngày hoặc một giờ (mở, cao, thấp, đóng) và tổng tiền đã đổi trong ô đó. Như "hôm nay quán bán được bao nhiêu tiền".
@@ -212,18 +207,16 @@ Trong hồ sơ: "burn 0" nghĩa là chưa ai rút thanh khoản; "phần LP củ
 
 ## 6. Lịch và quy trình hai lượt
 
-Lịch (sửa 03/12 theo review): dòng lịch PLAN Mục 8 ghi **10–17/12**; nhóm **bắt đầu sớm từ 07/12**. Lượt 1 xong **13/12**, gán lại **16/12** (≥ 3 ngày sau), ✋ **17/12**.
-
 ### 6.1 Lịch đề xuất (mỗi người 51 ca, ước lượng 15–20 phút/ca)
 
 | Ngày | Việc | Số ca | Thời gian ước lượng |
 |---|---|---:|---|
-| 07/12 | Đọc codebook + file này; làm chung 2 ca làm nóng `validation/warmup/` (ngoài mẫu, không tính kappa), đo thời gian thật | 2 | 1 giờ |
-| 08/12 đến 12/12 | Gán lượt 1 | 8 mỗi ngày (40 ca) | 2 đến 2,5 giờ mỗi ngày |
-| 13/12 | Gán nốt, rà lại ghi chú, nộp file (lượt 1 xong) | 9 | 2 đến 3 giờ |
-| 14–15/12 | Nghỉ / **dự phòng** (ca khó, ca trễ) | 0 đến vài ca | linh hoạt |
-| 16/12 | Gán lại ~10 ca (file `relabel`) | 10 | 2 giờ |
-| 16–17/12 | Họp thống nhất ca chung bất đồng; ✋ 17/12 | | 2 giờ |
+| 1 | Đọc codebook và file này; làm chung vài ca tập ngoài mẫu (không tính kappa), đo thời gian thật | 2 | 1 giờ |
+| 2 đến 6 | Gán lượt 1 | 8 mỗi ngày (40 ca) | 2 đến 2,5 giờ mỗi ngày |
+| 7 | Gán nốt, rà lại ghi chú, nộp file (lượt 1 xong) | còn lại | 2 đến 3 giờ |
+| 8 và 9 | Nghỉ, dự phòng cho ca khó | 0 đến vài ca | linh hoạt |
+| 10 trở đi | Gán lại 10 ca (file `relabel`), ít nhất 3 ngày sau khi nộp lượt 1 | 10 | 2 giờ |
+| Sau khi cả hai nộp file gán lại | Họp thống nhất ca chung bất đồng | | 2 giờ |
 
 Lượt 1 khoảng **13–17 giờ mỗi người** (ước lượng, đo lại sau ngày đầu). Chia nhỏ vì mắt mệt thì gán sẽ cẩu thả; ca khó (không có swap, kiểm creator/LP kỹ) có thể lâu hơn; trần 20 phút/ca. Làm theo thứ tự dòng trong file là được; nếu làm theo thứ tự các ca "cùng loại câu hỏi" liên tiếp thì nhớ đặt lại tiêu chí cho từng ca, đừng mang nhãn của ca trước sang.
 
@@ -237,19 +230,19 @@ Lượt 1 khoảng **13–17 giờ mỗi người** (ước lượng, đo lại 
 
 1. Xuất lại CSV UTF-8 (Mục 2.3), **lưu đúng tên** `validation/blind_annotatorN.csv`.
 2. Kiểm tra nhanh: mọi dòng có `label_annotatorN` hợp lệ; mọi ca `clear`/`possible` có ghi chú bằng chứng.
-3. Báo người phân tích/agent "xong lượt 1 ngày DD/MM". Đợi cả hai xong, agent sẽ sinh `validation/relabel_annotator1.csv` và `relabel_annotator2.csv` (khoảng 20% số ca của mỗi người, ~10 ca). Bạn **không biết trước** ca nào sẽ được gán lại.
+3. Báo người phân tích "xong lượt 1 ngày DD/MM". Đợi cả hai xong, người phân tích sẽ sinh `validation/relabel_annotator1.csv` và `relabel_annotator2.csv` (khoảng 20% số ca của mỗi người, ~10 ca). Bạn **không biết trước** ca nào sẽ được gán lại.
 4. Từ lúc nộp: **không sửa nhãn lượt 1** nữa. Nhãn lượt 1 mà sửa để kappa đẹp là gian dối dữ liệu; sai thì để đó, ghi vào họp.
 
 ### 6.4 Gán lại (relabel), sau ≥ 3 ngày
 
 - Mở `validation/relabel_annotatorN.csv` (chỉ có câu hỏi, dữ kiện, link, hồ sơ; **không có** nhãn cũ). Điền `label_relabel_annotatorN` và `note_relabel_annotatorN`.
 - **Không mở lại** nhãn/ghi chú lượt 1. Gán như ca mới. Mục đích là đo tính nhất quán của chính bạn, không phải sửa sai.
-- Cách nhau **ít nhất 3 ngày** từ lúc nộp lượt 1. Ví dụ nộp 13/12 thì gán lại từ 16/12; nếu muốn kịp ✋ 17/12, gán lại ngày 16/12 và họp 16 đến 17/12.
+- Cách nhau **ít nhất 3 ngày** từ lúc nộp lượt 1.
 
 ### 6.5 Họp thống nhất (consensus) ca chung lệch nhãn
 
-Thứ tự (sửa 03/12 theo review): lượt 1 → gán lại (≥ 3 ngày) → **rồi mới họp**. Chỉ họp **sau khi cả hai đã nộp file gán lại**; họp trước thì lượt gán lại không còn đo được tính nhất quán.
-1. Agent (người phân tích) chạy kappa (Mục 7) và chỉ đưa danh sách `sample_id` ca chung bất đồng, không kèm tầng hay điểm.
+Thứ tự: lượt 1 → gán lại (≥ 3 ngày) → **rồi mới họp**. Chỉ họp **sau khi cả hai đã nộp file gán lại**; họp trước thì lượt gán lại không còn đo được tính nhất quán.
+1. Người phân tích chạy kappa (Mục 7) và chỉ đưa danh sách `sample_id` ca chung bất đồng, không kèm tầng hay điểm.
 2. Hai bạn mở từng ca bất đồng, **trao đổi bằng chứng** (không ai đè), thống nhất nhãn.
 3. Ghi vào `validation/consensus.csv` với cột `sample_id,label_consensus,note_consensus`. Ca không thống nhất được: **để trống**, sẽ báo trong phần hạn chế của báo cáo.
 4. Ca chung hai người **đã trùng nhãn** thì không cần họp. Nhãn lượt 1 của mỗi người giữ nguyên.
@@ -275,7 +268,7 @@ Kết quả ghi ở `validation/kappa_report.md` (kappa 4 nhãn và nhị phân 
 - Định nghĩa: κ = (p_o − p_e) / (1 − p_e). p_o là tỷ lệ hai người cùng nhãn; p_e là tỷ lệ trùng kỳ vọng nếu mỗi người gán ngẫu nhiên theo tần suất nhãn của chính mình. κ = 1: trùng hoàn toàn; 0: như đoán; < 0: tệ hơn đoán.
 - Đời thường: hai thầy chấm cùng một chồng bài; nếu 90% bài đều "đạt" thì hai thầy trùng 90% cũng chưa chắc giỏi, kappa trừ phần trùng do ngẫu nhiên.
 
-**Mốc đọc (tham khảo):** < 0,4 yếu (cần họp làm rõ tiêu chí); 0,4 đến 0,6 trung bình; 0,6 đến 0,8 đáng kể; > 0,8 gần hoàn hảo. Không có ngưỡng "đạt" trong PLAN: báo số thật kèm số ca. Chỉ 29 ca chung nên kappa dao động nhiều; nhãn mất cân bằng (ví dụ phần lớn `legit`) cũng làm kappa thấp dù trùng nhiều.
+**Mốc đọc (tham khảo):** < 0,4 yếu (cần họp làm rõ tiêu chí); 0,4 đến 0,6 trung bình; 0,6 đến 0,8 đáng kể; > 0,8 gần hoàn hảo. Đồ án không đặt ngưỡng "đạt" cho kappa: báo số thật kèm số ca. Chỉ 29 ca chung nên kappa dao động nhiều; nhãn mất cân bằng (ví dụ phần lớn `legit`) cũng làm kappa thấp dù trùng nhiều.
 
 ---
 
@@ -307,7 +300,7 @@ Sau đó:
 
 | Lỗi | Hậu quả / cách tránh |
 |---|---|
-| Mở `sample.csv` hay `ANALYST_NOTES.md` "chỉ xem thử" | Mất tính mù; báo ngay, ca bị ảnh hưởng có thể phải loại |
+| Mở `sample.csv` "chỉ xem thử" | Mất tính mù; báo ngay, ca bị ảnh hưởng có thể phải loại |
 | Excel làm hỏng địa chỉ/tx hash dài, chữ tiếng Việt | Dùng Google Sheets/LibreOffice, xuất UTF-8 |
 | Gõ nhãn tiếng Việt, viết hoa, thừa dấu cách (`Clear `) | Chỉ dùng mã tiếng Anh viết thường |
 | Gán `clear` chỉ vì giá tăng mạnh/volume nhảy | Cần bằng chứng hành vi (a)–(d); không ghi được thì `legit` |

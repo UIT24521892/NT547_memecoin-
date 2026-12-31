@@ -1,4 +1,4 @@
-"""Pilot phễu chọn mẫu (task 2, bước 2): đo tỷ lệ ứng viên dùng được.
+"""Pilot phễu chọn mẫu: đo tỷ lệ ứng viên dùng được.
 
 Mỗi chuỗi lấy ngẫu nhiên N ứng viên của MỘT ngày train, thu nến ngày GeckoTerminal,
 rồi đo: có dữ liệu không, có đủ 7 ngày giao dịch (có cutoff) không, cutoff rơi vào

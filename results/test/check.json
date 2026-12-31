@@ -1,0 +1,90 @@
+{
+  "created_at": "2026-12-10T15:10:44.448784+00:00",
+  "test_tokens": {
+    "base/B": 5,
+    "ethereum/A": 4,
+    "ethereum/B": 33,
+    "solana/A": 13,
+    "solana/B": 38
+  },
+  "test_available": {
+    "base/B": {
+      "vp_available": 5,
+      "tg_available": 5,
+      "hc_available": 5,
+      "hc_fresh_available": 5,
+      "cr_available": 5,
+      "cr_deploys_available": 3,
+      "lq_available": 5
+    },
+    "ethereum/A": {
+      "vp_available": 4,
+      "tg_available": 4,
+      "hc_available": 4,
+      "hc_fresh_available": 4,
+      "cr_available": 4,
+      "cr_deploys_available": 4,
+      "lq_available": 4
+    },
+    "ethereum/B": {
+      "vp_available": 33,
+      "tg_available": 33,
+      "hc_available": 32,
+      "hc_fresh_available": 32,
+      "cr_available": 33,
+      "cr_deploys_available": 33,
+      "lq_available": 33
+    },
+    "solana/A": {
+      "vp_available": 13,
+      "tg_available": 11,
+      "hc_available": 11,
+      "hc_fresh_available": 0,
+      "cr_available": 13,
+      "cr_deploys_available": 0,
+      "lq_available": 11
+    },
+    "solana/B": {
+      "vp_available": 38,
+      "tg_available": 37,
+      "hc_available": 34,
+      "hc_fresh_available": 0,
+      "cr_available": 38,
+      "cr_deploys_available": 0,
+      "lq_available": 37
+    }
+  },
+  "label_window_candles": {
+    "tokens_without_candles": 1,
+    "tokens_lt_20_candles": 56,
+    "median_candles": 16.0,
+    "latest_candle": "2026-11-22 00:00:00+00:00"
+  },
+  "round2_coverage": {
+    "last_round1_day": "2026-11-11",
+    "tokens_need_round2": 34,
+    "tokens_with_round2_candles": 24,
+    "tokens_no_candles_in_gap": 10,
+    "tokens_failing": 0,
+    "failing_pools": []
+  },
+  "dry_run_validation_pr_auc": {
+    "got": {
+      "naive": 0.45454545454545453,
+      "ret_continuous": 0.8014054264054264,
+      "rule_v1": 0.1897727272727273,
+      "rule_v2": 0.5192837465564738,
+      "lr": 0.8186409550045914,
+      "gb": 0.8873556998556998
+    },
+    "metrics_json": {
+      "naive": 0.45454545454545453,
+      "ret_continuous": 0.8014054264054264,
+      "rule_v1": 0.1897727272727273,
+      "lr": 0.8186409550045914,
+      "gb": 0.8873556998556998,
+      "rule_v2": 0.5192837465564738
+    }
+  },
+  "dry_run_matches": true
+}

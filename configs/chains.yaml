@@ -1,21 +1,21 @@
-# Cấu hình chuỗi và nguồn dữ liệu (PLAN Mục 6). Không chứa key: key đọc từ .env.
+# Cấu hình chuỗi và nguồn dữ liệu. Không chứa key: key đọc từ .env.
 # `verified`: ngày đã gọi thử thành công; null = chưa thử, không được giả định là đúng.
-# Giới hạn đo thực tế: MEMORY.md Mục 4.
+# Giới hạn đo thực tế ghi ngay cạnh từng tham số, kèm ngày đo.
 
 version: 1
 
 common:
-  # Trần swap thật/token cho bộ thu swap (Solana + EVM), đọc từ cutoff lùi về. PLAN Mục 4.3:
-  # 10.000 → 50.000 (sinh viên đồng ý 2026-11-20) vì 2/9 token chạm trần chỉ phủ 2–3/7 ngày.
+  # Trần swap thật/token cho bộ thu swap (Solana + EVM), đọc từ cutoff lùi về.
+  # 10.000 → 50.000 (2026-11-20) vì 2/9 token chạm trần chỉ phủ 2–3/7 ngày.
   # Vượt trần vẫn ghi swaps_partial=true. Không dùng cho discovery (discovery giữ max_transactions_per_token).
   swap_cap_per_token: 50000
   holder_snapshot:
-    # Dung sai cho holder snapshot dựng từ log Transfer (lựa chọn của đồ án, KHÔNG lấy từ paper; sinh viên chốt
+    # Dung sai cho holder snapshot dựng từ log Transfer (lựa chọn của đồ án, KHÔNG lấy từ paper; chốt
     # 2026-12-01). Bảng holder được dùng với nhãn `approx` khi phần lệch so với số dư thật trên chuỗi
     # (lệch tổng cung, Σ|lệch số dư| của tối đa 150 holder lớn nhất, tổng số dư âm) đều ≤ ngưỡng này × tổng cung;
     # lệch hơn hoặc không đo được thì `reject` (feature holder để trống). 1e-4 = 0,01% tổng cung, tức tỷ trọng
     # top-k sai tối đa 0,01 điểm phần trăm. Độ nhạy đo 2026-12-01 trên 74 token EVM (số token dùng được):
-    # 1e-6 → 65; 1e-5 → 67; 1e-4 → 67; 1e-3 → 67; 1e-2 → 69. Chi tiết docs/EVM_ONCHAIN.md.
+    # 1e-6 → 65; 1e-5 → 67; 1e-4 → 67; 1e-3 → 67; 1e-2 → 69.
     max_mismatch_share_of_supply: 0.0001
   ohlcv:
     provider: geckoterminal
@@ -23,6 +23,20 @@ common:
     max_requests_per_minute: 10       # Swagger ~10/phút, FAQ 30/phút (2026-10-01). Thử 20 ngày 2026-11-13: 89/180 lần là 429, 200 chỉ 10,1/phút → giữ 10
     max_candles_per_request: 1000
     lookback_days_free: 180           # đo 2026-11-06: quá 180 ngày trả 401
+    # Trang rỗng ≠ hết lịch sử: nguồn chỉ trả nến trong cửa sổ nội bộ phía trước before_timestamp. Đo 2026-12-04 (pool
+    # Solana CrHJ7LKq…, nến giờ): thấy nến cách before 1.300 giờ, mất ở 1.400 giờ (cửa sổ ≈ 1.357 giờ). Bước lùi 1.000 < 1.357.
+    empty_page_step_candles: 1000
+    # Keyless nay ~5 lần/phút (docs.coingecko.com/docs/keyless-public-api, kiểm 2026-12-04); đo 04/12: 1/2 lần gọi 429.
+    # Có key Demo (miễn phí) thì request chưa có trong cache keyless đi qua đây: cùng endpoint /onchain, cùng 6 tháng
+    # lịch sử. Dashboard Demo (xem 2026-12-04): 100 lần/phút, 10.000 credit/tháng, nạp lại 01/01/2027.
+    # Đối chiếu 04/12: 5/5 pool nến Demo trùng từng giá trị với cache keyless. Đặt 80/phút (lần 429 cũng tính),
+    # và chặn mỗi lần chạy ≤ 7.000 lần gọi để còn credit cho thu nến T4.
+    demo_api:
+      base_url: https://api.coingecko.com/api/v3/onchain
+      key_env: COINGECKO_DEMO_API_KEY
+      header: x-cg-demo-api-key
+      max_requests_per_minute: 80
+      max_requests_per_run: 7000
   user_agent: nt547-student-research
 
 ethereum:
@@ -61,12 +75,12 @@ ethereum:
 base:
   chain_id: 8453
   sample_size: 100
-  # Nguồn log chính (sinh viên quyết 2026-11-18): Blockscout cho MỌI việc đọc log Base (lọc trước, tuổi token,
-  # thu swap sau này). Key sinh viên được nâng gói Builder (15 lần/giây, 100M credit/kỳ, có Base).
+  # Nguồn log chính (từ 2026-11-18): Blockscout cho MỌI việc đọc log Base (lọc trước, tuổi token,
+  # thu swap sau này). Dùng gói Builder (15 lần/giây, 100M credit/kỳ, có Base).
   logs:
     provider: blockscout
     # Tên thư mục cache + khoá nhịp riêng: tiến trình Ethereum dùng chung key ở 5/giây (khoá "blockscout"),
-    # Base 9/giây khoá riêng ⇒ tổng tối đa 14/giây < trần 15/giây của gói Builder (sinh viên yêu cầu tăng tốc 2026-11-18).
+    # Base 9/giây khoá riêng ⇒ tổng tối đa 14/giây < trần 15/giây của gói Builder (2026-11-18).
     client_name: blockscout_base
     base_url: https://api.blockscout.com/8453/api   # cần BLOCKSCOUT_API_KEY
     key_env: BLOCKSCOUT_API_KEY
@@ -132,6 +146,19 @@ solana:
     monthly_credits: 1000000
     verified: 2026-11-12
     fallback_url: https://api.mainnet-beta.solana.com   # ~0,35 lần/giây, chỉ dự phòng
+  # Nguồn phụ (từ 2026-12-07, gói Free): chỉ dùng cho holder snapshot qua
+  # `collect_solana_holders.py --provider solanatracker`, ghi ra thư mục riêng.
+  # Docs đọc 2026-12-07: 500.000 credit/tháng, 5 lần/giây chung, "Full-history" (getTransactionsForAddress)
+  # 1 lần/giây, 5 credit/lần; khoá truyền bằng tham số `api_key`. Thử 07/12: đếm token F8Up1SDQ… ra 2.596 giao
+  # dịch, khớp Helius; có `transactionIndex`, `postTokenBalances`; lấy được giao dịch 30/09/2026.
+  rpc_solanatracker:
+    provider: solanatracker
+    base_url: https://rpc-mainnet.solanatracker.io/   # + "?api_key=<key>"
+    key_param: api_key
+    key_env: SOLANATRACKER_API_KEY
+    max_requests_per_second: 1        # getTransactionsForAddress: giới hạn Full-history của gói Free
+    std_requests_per_second: 4        # phương thức thường (đối chiếu số dư): 1 + 4 = 5 lần/giây chung của gói Free
+    monthly_credits: 500000
   max_supported_transaction_version: 1
   quote_mints:
     WSOL: So11111111111111111111111111111111111111112

@@ -1,10 +1,10 @@
-"""Chuẩn bị cổng 22/11: đối chiếu TỰ ĐỘNG bộ đọc so số dư trên >= 2 sàn, xuất file để sinh viên kiểm tay.
+"""Đối chiếu TỰ ĐỘNG bộ đọc so số dư trên >= 2 sàn, xuất file để kiểm tay.
 
 Nguồn đối chiếu độc lập (không dùng lại chính số dư):
   1. `transfer_check`: tổng lệnh SPL transfer vào/ra kho pool trong chính giao dịch.
   2. `gecko_check`: endpoint trades của GeckoTerminal (chỉ có giao dịch gần đây) nếu tx nằm trong đó.
   3. `raydium_check`: bộ đọc riêng Raydium (opcode 16/17) cho 8 tx HEGE của bài thử 2026-11-05.
-Cột `manual_check`, `annotator`, `note` để TRỐNG cho sinh viên; script không tự điền và không kết luận cổng.
+Cột `manual_check`, `annotator`, `note` để TRỐNG cho người kiểm; script không tự điền và không tự kết luận.
 Raw mới do HttpClient ghi dưới data/raw/<ngày thu>/; chạy lại dùng cache.
 """
 from __future__ import annotations

@@ -4,7 +4,7 @@ Chạy thử Base (tuần tự, 2 pool):
     .venv/bin/python scripts/collect_evm_swaps.py --chain base --limit-tokens 2
 Chạy lại không gọi mạng (từ cache):  thêm --offline
 Thêm dải ngày (vd. ngày bị gắn cờ):  --extra-ranges file.csv  (cột pool_address,start,end; ngày UTC gồm hai đầu)
-Nhóm C (token tham chiếu, chỉ đo false positive; sinh viên quyết định 2026-12-02):  --group-c
+Nhóm C (token tham chiếu, chỉ đo false positive):  --group-c
     đọc data/interim/task2/screening/group_c/selected_c.csv, ghi data/interim/evm_swaps_c/<chain>/ (không đụng A/B).
     Quote token lấy từ cache GeckoTerminal `token_pools` (gọi mạng nếu chưa có); số chữ số thập phân của quote
     đọc qua Blockscout (pool C có thể ghép USDC 6 chữ số, A/B chỉ có WETH/ETH 18 chữ số).
@@ -96,7 +96,7 @@ def main() -> int:
 
     config = load_config("chains.yaml")
     chain_cfg = config[args.chain]
-    cap = args.cap or int(config["common"]["swap_cap_per_token"])   # 50.000 từ 2026-11-20 (PLAN 4.3)
+    cap = args.cap or int(config["common"]["swap_cap_per_token"])   # 50.000 từ 2026-11-20
     logs = chain_cfg["logs"]
     secrets = tuple(os.environ.get(k, "") for k in ("BLOCKSCOUT_API_KEY", "DRPC_API_KEY", "HELIUS_API_KEY"))
     client = HttpClient(ROOT, logs.get("client_name", logs["provider"]), logs["max_requests_per_second"],

@@ -1,4 +1,4 @@
-"""Độ nhạy bộ lọc "còn hoạt động tại cutoff" (PLAN 4.1): ngưỡng volume trung bình 7 ngày $100 / $1.000 / $10.000.
+"""Độ nhạy bộ lọc "còn hoạt động tại cutoff": ngưỡng volume trung bình 7 ngày $100 / $1.000 / $10.000.
 
 Chỉ ĐẾM trên tập token đã sàng lọc có cutoff ở train/validation. Không chọn lại mẫu A/B, không gọi API, không
 dùng split test. Tập này là tập sàng lọc (do trần sàng lọc và lọc trước), KHÔNG phải mẫu thay thế.
@@ -6,7 +6,7 @@ Chạy: .venv/bin/python scripts/active_filter_sensitivity.py
 Đầu ra: data/processed/active_filter/ (by_threshold.csv, by_threshold_all_chains.csv, ab_subset_by_threshold.csv,
 by_volume_band.csv, tokens.csv, run.json).
 "Sụp từ đỉnh trước cutoff" báo theo hai định nghĩa đỉnh: đỉnh giá đóng cửa (mặc định của bảng nhãn) và đỉnh giá cao nhất (high).
-Ngưỡng volume: --thresholds (mặc định 100 1000 10000, PLAN 4.1); ngưỡng sụp đọc từ configs/thresholds.yaml.
+Ngưỡng volume: --thresholds (mặc định 100 1000 10000); ngưỡng sụp đọc từ configs/thresholds.yaml.
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ LABELS = ROOT / "data/interim/task2/gate_1811/final_2026-11-20/labels_pre_t2.csv
 OUT = ROOT / "data/processed/active_filter"
 THRESHOLDS = (100.0, 1000.0, 10000.0)
 LABELS_PATH = LABELS  # main có thể đổi theo --labels
-COLLAPSE = 0.8  # PLAN 5.2: sụp >= 80% (main đọc lại từ configs/thresholds.yaml, target.severe_crash_min_drop)
+COLLAPSE = 0.8  # sụp >= 80% (main đọc lại từ configs/thresholds.yaml, target.severe_crash_min_drop)
 
 
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:

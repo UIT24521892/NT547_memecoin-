@@ -1,6 +1,6 @@
 """Chạy LPI (IND-2) trên dữ liệu thật đã thu; chỉ dùng dữ liệu <= cutoff của từng token.
 
-Pha 1: nến ngày của mọi token đã chọn (A/B từ sàng lọc task 2, C từ group_c), ngày <= cutoff.
+Pha 1: nến ngày của mọi token đã chọn (A/B từ sàng lọc, C từ group_c), ngày <= cutoff.
 Pha 2: swap theo ngày (Solana, Base, Ethereum) cho các ngày bị gắn cờ nằm trong cửa sổ 7 ngày đã thu
 swap; token `swaps_partial` chỉ tin các ngày đủ dữ liệu. Có lưới độ nhạy (mục `sensitivity:` của config).
 
@@ -26,6 +26,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from memecoin.collect.common import load_config, utc_now  # noqa: E402
+from memecoin.collect.evm_swaps import dropped_log_share, usable_for_analysis  # noqa: E402
 from memecoin.indicators import lpi  # noqa: E402
 
 CHAINS = ("ethereum", "base", "solana")
@@ -88,7 +89,10 @@ def load_swap_sources(tokens: pd.DataFrame) -> dict[tuple[str, str], dict]:
             "path": EVM_SWAPS / t.chain / "pools" / f"{t.pool_address}.csv",
             "window_start": pd.Timestamp(meta["ranges"][0].split("..")[0], tz="UTC"),
             "cutoff": pd.Timestamp(meta["ranges"][-1].split("..")[1], tz="UTC"),
-            "partial": bool(meta["swaps_partial"]), "covered_from": None, "complete": bool(meta["complete"]),
+            "partial": bool(meta["swaps_partial"]), "covered_from": None,
+            # bỏ ≤ ngưỡng log Swap không giải mã được vẫn dùng (thresholds.yaml data_quality, chốt 2026-12-06)
+            "complete": usable_for_analysis(meta, float(load_config("thresholds.yaml")["data_quality"]["evm_swap_max_dropped_log_share"])),
+            "dropped_log_share": dropped_log_share(meta),
             "expected_rows": int(meta["swaps"])}
     return sources
 
@@ -139,18 +143,27 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--splits", nargs="+", default=list(ALLOWED))
     ap.add_argument("--group-c", action="store_true", help="chỉ nhóm C, swap *_c, ghi vào indicators/group_c/lpi")
+    ap.add_argument("--test-prep", action="store_true",
+                    help="CHỈ chuẩn bị tập test (docs/TEST_PROTOCOL.md bước 2): A/B split test, ghi vào indicators_test/lpi; "
+                         "chỉ dùng dữ liệu <= cutoff nên không đụng nhãn")
     args = ap.parse_args()
     global SOLANA_SWAPS, EVM_SWAPS, OUT
+    if args.test_prep:
+        if args.group_c:
+            sys.exit("--test-prep không đi cùng --group-c.")
+        args.splits, OUT = ["test"], ROOT / "data/interim/indicators_test/lpi"
     if args.group_c:
         SOLANA_SWAPS = ROOT / "data/interim/solana_swaps_c"
         EVM_SWAPS = ROOT / "data/interim/evm_swaps_c"
         OUT = ROOT / "data/interim/indicators/group_c/lpi"
-    if any(s not in ALLOWED for s in args.splits):
+    if any(s not in ALLOWED for s in args.splits) and not args.test_prep:
         sys.exit("Từ chối: chỉ train/validation được chạy trong phiên này (test chạy một lần ở cuối).")
     cfg = load_config("thresholds.yaml")
     th = cfg["lpi"]
     tokens = load_tokens(only_c=args.group_c)
     tokens = tokens[tokens["split"].isin(args.splits)].reset_index(drop=True)
+    if args.test_prep:
+        tokens = tokens[tokens["group"].isin(["A", "B"])].reset_index(drop=True)
     daily, daily_paths = load_daily()
     sources = load_swap_sources(tokens)
     unit = th["verification"]["volume_unit"]

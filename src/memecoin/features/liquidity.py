@@ -10,7 +10,7 @@ thì vài đô la đã đẩy được giá; rút thanh khoản là dấu hiệu
 pool: GeckoTerminal tính giá USD của token = giá theo quote × giá USD của quote, nên với swap cuối mỗi giờ,
 giá đóng cửa nến giờ (USD) / giá khớp theo quote ≈ giá USD của quote; lấy trung vị qua các giờ trong cửa sổ.
 Tính theo **phía quote** (tiền thật còn trong pool): bản đầu định giá theo phía token bằng giá nến và sai ở
-2 pool Ethereum đã bị rút sạch quote trong ngày cutoff (LOG 01/12).
+2 pool Ethereum đã bị rút sạch quote trong ngày cutoff (phát hiện 2026-12-01).
 
 Quy tắc thời điểm: chỉ dùng điểm dự trữ và sự kiện có `block_ts` trong ngày cutoff hoặc trước đó.
 """

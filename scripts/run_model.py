@@ -204,7 +204,7 @@ def level_counts(lvl: pd.Series, y: pd.Series) -> dict[str, Any]:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--splits", nargs="+", default=list(te.ALLOWED_SPLITS))
-    parser.add_argument("--skip-label-check", action="store_true", help="Chỉ để gỡ lỗi; mặc định dừng nếu lệch 25/92")
+    parser.add_argument("--skip-label-check", action="store_true", help="Chỉ để gỡ lỗi; mặc định dừng nếu lệch thresholds.yaml model.label_check")
     args = parser.parse_args()
     te.require_no_test(args.splits)
 
@@ -222,7 +222,7 @@ def main() -> None:
 
     ab = feat[feat["group"].isin(["A", "B"])].reset_index(drop=True)
     check = lab.label_check(ab, cfg["label_check"])
-    print("Kiểm tra nhãn 25/92:", "KHỚP" if check["ok"] else "LỆCH", json.dumps(check["actual"]))
+    print("Kiểm tra nhãn (label_check):", "KHỚP" if check["ok"] else "LỆCH", json.dumps(check["actual"]))
     if not check["ok"] and not args.skip_label_check:
         raise SystemExit(f"Nhãn tính lại lệch cổng đã chốt.\nThực tế: {check['actual']}\nMong đợi: {check['expected']}")
     n_no_label = int(ab["label"].isna().sum())

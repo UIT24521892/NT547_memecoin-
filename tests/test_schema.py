@@ -5,7 +5,7 @@ import duckdb
 
 SCHEMA = Path(__file__).resolve().parents[1] / "docs" / "schema.sql"
 BANG_BAT_BUOC = {
-    # AGENTS.md Mục 6
+    # bảng cốt lõi
     "tokens", "pools", "ohlcv", "swaps", "liquidity_events", "transfers",
     "holder_snapshots", "creator_history", "labels",
     # bổ sung của đồ án

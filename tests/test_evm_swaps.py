@@ -228,3 +228,18 @@ def test_chunk_blocks_pre_splits_window_without_losing_logs() -> None:
     got, info = fetch_swap_logs(reader, pool("v2"), CHAIN_CFG, [(day, day)], cap=100, chunk_blocks=20)  # type: ignore[arg-type]
     assert len(got) == 10 and len(reader.requests) >= 4 and not info["swaps_partial"]
     assert all(b - a <= 19 for a, b in reader.requests)
+
+
+def test_pool_bỏ_ít_log_dùng_được_bỏ_nhiều_hoặc_partial_thì_không() -> None:
+    from memecoin.collect.evm_swaps import dropped_log_share, usable_for_analysis
+    # số đo thật 2026-12-06 (Ethereum): 0x63e54047, 0x970502ec, 0x05d1136e
+    ok_small = {"complete": False, "swaps_partial": False, "swaps": 9612, "unresolved": 12}
+    ok_v4 = {"complete": False, "swaps_partial": False, "swaps": 1271, "unresolved": 62}
+    bad = {"complete": False, "swaps_partial": False, "swaps": 323, "unresolved": 316}
+    partial = {"complete": False, "swaps_partial": True, "swaps": 50000, "unresolved": 0}
+    assert abs(dropped_log_share(ok_v4) - 62 / 1333) < 1e-12
+    assert usable_for_analysis(ok_small, 0.05) and usable_for_analysis(ok_v4, 0.05)
+    assert not usable_for_analysis(bad, 0.05) and not usable_for_analysis(partial, 0.05)
+    assert not usable_for_analysis(ok_v4, 0.01)                        # ngưỡng chặt hơn thì loại
+    assert usable_for_analysis({"complete": True, "swaps_partial": False, "swaps": 0}, 0.0)
+    assert dropped_log_share({"swaps": 0, "unresolved": 0}) == 0.0

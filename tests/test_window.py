@@ -1,4 +1,4 @@
-"""Task 2: tầng ngày tạo, chọn ngày, tìm block, giải mã V4, gộp ứng viên, cutoff/nhóm A."""
+"""Tầng ngày tạo, chọn ngày, tìm block, giải mã V4, gộp ứng viên, cutoff/nhóm A."""
 from __future__ import annotations
 
 from datetime import date, timedelta
@@ -162,7 +162,7 @@ def test_token_is_new_positive_negative_and_unknown() -> None:
 
 
 def test_active_at_cutoff_positive_negative_and_missing_days() -> None:
-    """Lọc 'còn hoạt động tại cutoff' (phương án (a), 2026-11-13)."""
+    """Lọc 'còn hoạt động tại cutoff' (2026-11-13)."""
     created = date(2026, 6, 1)
     threshold = float(SPLIT["sampling"]["active_min_mean_volume_usd"])
     alive = assign_cutoff(_candles([1] * 8, created, volume=threshold * 2), created, SPLIT)

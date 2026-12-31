@@ -18,7 +18,7 @@ def test_round1_window_starts_14_days_before_cutoff_and_clips_at_free_window() -
     start, end, clipped = plan_window("2026-07-01", "hour", 1, **KW)
     assert start == midnight("2026-06-17") and end == midnight("2026-11-19") and not clipped
     # cutoff sớm: đầu cửa sổ bị cửa sổ 180 ngày cắt và phải được đánh dấu
-    # (2026-11-19 còn phủ được 2026-05-26; vài ngày sau thì mất, đúng như cảnh báo trong PLAN)
+    # (2026-11-19 còn phủ được 2026-05-26; vài ngày sau thì mất)
     assert not plan_window("2026-06-09", "hour", 1, **KW)[2]
     start, _, clipped = plan_window("2026-06-09", "hour", 1, **{**KW, "now": midnight("2026-11-25")})
     assert clipped and start > midnight("2026-05-26")
@@ -71,5 +71,6 @@ def test_short_page_continues_then_empty_page_stops() -> None:
     client = FakeClient([hours[:100], hours[100:250], []])
     gecko = GeckoTerminal(client, {"base_url": "u", "max_candles_per_request": 1000, "lookback_days_free": 180})  # type: ignore[arg-type]
     rows, rep = gecko.collect("base", "0xP", "0xT", "hour", end - 3600 * 1000, end, max_pages=10, now=end + 10)
-    assert client.calls == 3 and rep["stop_reason"] == "provider_exhausted" and len(rows) == 250
+    # Sau trang rỗng thứ nhất còn lùi 1 bước mặc định 500 giờ (sửa 2026-12-04) rồi mới qua start: 3 + 1 lần gọi.
+    assert client.calls == 4 and rep["stop_reason"] == "provider_exhausted" and len(rows) == 250
     assert rep["missing_intervals"] == 1000 - 250   # thiếu được giữ, không điền 0

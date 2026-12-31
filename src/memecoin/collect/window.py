@@ -1,4 +1,4 @@
-"""Liệt kê pool ứng viên theo ngày tạo trên cả cửa sổ (task 2).
+"""Liệt kê pool ứng viên theo ngày tạo trên cả cửa sổ.
 
 Vì sao cần: muốn chọn mẫu không thiên lệch (survivorship bias) thì phải có
 tổng thể pool mới tạo, kể cả pool đã chết. Ngày tạo được giới hạn trong 3 tầng

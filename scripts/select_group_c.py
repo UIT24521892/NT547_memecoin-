@@ -3,7 +3,7 @@
 Làm gì: lấy danh mục meme công khai của CoinGecko (vốn hoá giảm dần), tìm pool chính bằng GeckoTerminal,
 xáo ứng viên bằng seed, gán cutoff ngẫu nhiên trong train/validation/test (không rơi vào khoảng đệm),
 lọc theo tiêu chí `group_c` trong configs/split.yaml (ĐỀ XUẤT, không phải từ paper), tới khi đủ 20/chuỗi.
-Vì sao: C chỉ đo false positive (RQ4), không train, không vào chỉ số chính (PLAN 4.1).
+Vì sao: C chỉ đo false positive (RQ4), không train, không vào chỉ số chính (docs/DATA_CARD.md).
 Hạn chế: danh sách theo trạng thái hiện tại (survivorship); pool chính xấp xỉ bằng thanh khoản HIỆN TẠI
 trong số pool tạo trước data_start, vì không dựng lại được thanh khoản tại cutoff bằng nguồn miễn phí.
 

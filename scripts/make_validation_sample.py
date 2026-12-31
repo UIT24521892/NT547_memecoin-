@@ -5,7 +5,7 @@ Chỉ đọc kết quả indicator, bảng feature, điểm model và swap/nến
 (test chỉ chạy một lần cuối). Không gán nhãn: các cột label_* để trống cho 2 người gán.
 
 Tầng (cột `stratum`, mỗi ca đúng một tầng; thứ tự ưu tiên khi chọn):
-  c_lr_high        : MỌI token nhóm C bị detector (LR) gắn "cao" (PLAN 4.1 bắt buộc kiểm tay)
+  c_lr_high        : MỌI token nhóm C bị detector (LR) gắn "cao" (bắt buộc kiểm tay)
   label_flip       : token đổi nhãn ở biến thể "im lặng >= 14 ngày" (data/processed/model/label_silent14_flips.csv)
   rise_low_risk    : A/B tăng > 100% trước cutoff nhưng không indicator nào gắn cờ (đề bài bắt buộc), lấy hết ứng viên.
                      LƯU Ý: chỉ một phần có LR thấp (5/9 ở lần sinh 03/12 có LR gắn cao); phân tích tách theo model_flag

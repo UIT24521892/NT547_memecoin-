@@ -276,9 +276,10 @@ def test_base_prefilter_config() -> None:
     split = load_config("split.yaml")
     assert "base" in split["sampling"]["prefilter_swap_days_chains"]
     assert "ethereum" in split["sampling"]["prefilter_swap_days_chains"]
-    assert split["sampling"]["screening_budget_pools_by_chain"] == {"ethereum": 10000, "base": 30000}
+    # Solana 10.000 thêm 2026-12-04.
+    assert split["sampling"]["screening_budget_pools_by_chain"] == {"ethereum": 10000, "base": 30000, "solana": 10000}
     scout = CHAINS["base"]["logs"]
-    # Sinh viên quyết 2026-11-18: Blockscout là nguồn log chính của Base, dRPC là dự phòng.
+    # Từ 2026-11-18: Blockscout là nguồn log chính của Base, dRPC là dự phòng.
     assert scout["provider"] == "blockscout" and scout["base_url"].endswith("/8453/api")
     assert CHAINS["base"]["fallback_logs"]["provider"] == "drpc"
     # Hai tiến trình dùng chung key Builder (15/giây): Base khoá nhịp riêng, tổng phải < 15.

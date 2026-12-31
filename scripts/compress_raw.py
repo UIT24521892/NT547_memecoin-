@@ -2,7 +2,7 @@
 
 Script làm gì: duyệt mọi file `<ngày>/<nguồn>/*.body` do HttpClient ghi, nén từng file bằng
 `raw_store.compress_body` (kiểm SHA-256 trước và sau), rồi ghi báo cáo số file, số byte trước/sau.
-Vì sao cần: `data/raw/` 41 GB làm đầy ổ đĩa ngày 2026-12-01; sinh viên đồng ý nén (không xoá) cùng ngày.
+Vì sao cần: `data/raw/` 41 GB làm đầy ổ đĩa ngày 2026-12-01 nên nén lại (không xoá).
 An toàn: file không có metadata SHA-256 (bài thử cũ) hoặc SHA không khớp thì giữ nguyên và được đếm riêng;
 chạy lại sau khi bị ngắt thì làm tiếp phần còn lại. Không chạy cùng lúc với bộ thu đang ghi raw.
 """
@@ -27,6 +27,9 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--provider", nargs="+", help="chỉ nén các nguồn này (vd helius blockscout_base)")
     p.add_argument("--limit", type=int, default=0, help="chỉ nén N file đầu (chạy thử mẫu nhỏ); 0 = tất cả")
     p.add_argument("--workers", type=int, default=4)
+    p.add_argument("--ignore-running", action="store_true",
+                   help="cho nén khi bộ thu NGUỒN KHÁC đang chạy (bắt buộc kèm --provider; người chạy phải chắc "
+                        "bộ thu của chính các nguồn đó đã dừng). Thêm 2026-12-04 để nén Helius giữa các lô.")
     p.add_argument("--output", default=f"data/interim/raw_compression/report_{datetime.now(timezone.utc):%Y-%m-%dT%H%M%SZ}.json")
     return p.parse_args()
 
@@ -48,7 +51,10 @@ def collectors_running() -> bool:
 
 def main() -> int:
     args = parse_args()
-    if collectors_running():
+    if args.ignore_running and not args.provider:
+        print("--ignore-running chỉ dùng kèm --provider.")
+        return 2
+    if collectors_running() and not args.ignore_running:
         print("Đang có bộ thu chạy; dừng chúng trước khi nén.")
         return 2
     bodies = sorted(str(p) for p in (ROOT / "data/raw").glob("*/*/*.body")

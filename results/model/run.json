@@ -1,0 +1,471 @@
+{
+  "created_at": "2026-12-10T07:45:38.656064+00:00",
+  "splits": [
+    "train",
+    "validation"
+  ],
+  "seed": 20261112,
+  "horizon_days": 30,
+  "n_bootstrap": 1000,
+  "inputs": {
+    "data/processed/features/features.csv": {
+      "bytes": 169216,
+      "sha256": "bb47651b6cf3d08f580a7d747a728bb76defb0c7a0fd37c0a5fecf27471026cb"
+    },
+    "data/interim/task2/screening/ethereum/ohlcv_day.csv": {
+      "bytes": 4106954,
+      "sha256": "aa6aad7d51ef3e827c2ed980c935e42562fed332a613c79821026796bf464f7d"
+    },
+    "data/interim/task2/screening/base/ohlcv_day.csv": {
+      "bytes": 4314035,
+      "sha256": "4d5b3525f8e61966c8938ac9f3824bb059c237abd7a7ebd3f39dbad1e52a609c"
+    },
+    "data/interim/task2/screening/solana/ohlcv_day.csv": {
+      "bytes": 44588802,
+      "sha256": "7c7f0d070c574e02943936ab83d065b2a70d91de84b5709cdafb7b7cca53b9c8"
+    },
+    "data/interim/task2/screening/group_c/ohlcv_day.csv": {
+      "bytes": 4762363,
+      "sha256": "4be48561d993cbb14587b1e6804d5dd9e7f0f97ff096b54621e1f57f140a56af"
+    },
+    "data/interim/indicators/rug_pull/tokens.csv": {
+      "bytes": 32785,
+      "sha256": "3c11a0b975edcf3e1f4518e18ed3df7531cadc4da00be42b437a0b1315e6c4f9"
+    }
+  },
+  "configs": {
+    "thresholds.yaml": "c280485c8745f2c3b0ab843009323932d45c8369f58560ec8871335f65d01b7b",
+    "split.yaml": "fc566bb77b6658f9d986ca6f7600af8a9e705c8b88a3d2c9f89396ee60398852"
+  },
+  "risk_score_config": {
+    "source": "project_choice",
+    "naive_ret_gt": 1.0,
+    "medium_cut": 20,
+    "high_cut_grid": [
+      10,
+      15,
+      20,
+      25,
+      30,
+      35,
+      40,
+      45,
+      50,
+      60
+    ],
+    "flags": [
+      {
+        "id": "top10_gt_30",
+        "feature": "hc_top10_share",
+        "op": ">",
+        "value": 0.3,
+        "weight": 15,
+        "group": "hc",
+        "source": "paper_pdf",
+        "label": "top-10 holder nắm {v:.0%} cung (> 30%)"
+      },
+      {
+        "id": "fresh_top10_gt_30",
+        "feature": "hc_fresh_top10_share",
+        "op": ">",
+        "value": 0.3,
+        "weight": 10,
+        "group": "hc",
+        "source": "paper_pdf",
+        "label": "ví mới trong top-10 nắm {v:.0%} cung (> 30%)"
+      },
+      {
+        "id": "wash_event",
+        "feature": "tg_n_wash_event_days",
+        "op": ">=",
+        "value": 1,
+        "weight": 15,
+        "group": "tg",
+        "source": "paper_pdf",
+        "label": "{v:.0f} ngày wash trading xác minh bằng swap"
+      },
+      {
+        "id": "lpi_event",
+        "feature": "tg_n_lpi_event_days",
+        "op": ">=",
+        "value": 1,
+        "weight": 10,
+        "group": "tg",
+        "source": "paper_pdf",
+        "label": "{v:.0f} ngày LPI xác minh bằng swap"
+      },
+      {
+        "id": "wash_screen",
+        "feature": "vp_n_wash_screen_days",
+        "op": ">=",
+        "value": 1,
+        "weight": 5,
+        "group": "vp",
+        "source": "paper_pdf",
+        "label": "{v:.0f} ngày qua sàng lọc wash (volume tăng, giá phẳng)"
+      },
+      {
+        "id": "lpi_screen",
+        "feature": "vp_n_lpi_screen_days",
+        "op": ">=",
+        "value": 1,
+        "weight": 5,
+        "group": "vp",
+        "source": "paper_pdf",
+        "label": "{v:.0f} ngày qua sàng lọc LPI (giá tăng, volume thấp)"
+      },
+      {
+        "id": "drawdown_ge_80",
+        "feature": "vp_max_drawdown",
+        "op": ">=",
+        "value": 0.8,
+        "weight": 15,
+        "group": "vp",
+        "source": "project_choice",
+        "label": "đã giảm {v:.0%} từ đỉnh trước cutoff"
+      },
+      {
+        "id": "impact_gt_10",
+        "feature": "lq_price_impact_buy",
+        "op": ">",
+        "value": 0.1,
+        "weight": 10,
+        "group": "lq",
+        "source": "project_choice",
+        "label": "lệnh mua 100 USD đẩy giá {v:.0%} (thanh khoản mỏng)"
+      },
+      {
+        "id": "liquidity_lt_5k",
+        "feature": "lq_liquidity_usd",
+        "op": "<",
+        "value": 5000,
+        "weight": 5,
+        "group": "lq",
+        "source": "project_choice",
+        "label": "thanh khoản chỉ {v:,.0f} USD"
+      },
+      {
+        "id": "creator_sold",
+        "feature": "cr_creator_sold_to_pool_share",
+        "op": ">",
+        "value": 0.05,
+        "weight": 5,
+        "group": "cr",
+        "source": "project_choice",
+        "label": "creator đã bán {v:.0%} cung vào pool"
+      },
+      {
+        "id": "creator_sell_7d",
+        "feature": "cr_creator_sell_share_7d",
+        "op": ">",
+        "value": 0.05,
+        "weight": 5,
+        "group": "cr",
+        "source": "project_choice",
+        "label": "creator chiếm {v:.0%} volume bán 7 ngày"
+      }
+    ],
+    "model_features": {
+      "vp": [
+        "vp_ret_total",
+        "vp_ret_3d",
+        "vp_log_volume_7d",
+        "vp_volume_change_max",
+        "vp_volatility_1h_7d",
+        "vp_max_drawdown",
+        "vp_rsi_at_cutoff",
+        "vp_amihud_7d",
+        "vp_n_wash_screen_days",
+        "vp_n_lpi_screen_days",
+        "vp_n_pump_dump_before",
+        "vp_missing_day_share"
+      ],
+      "tg": [
+        "tg_n_traders_7d",
+        "tg_traders_per_kusd",
+        "tg_buy_ratio_7d",
+        "tg_trader_hhi",
+        "tg_two_sided_volume_share",
+        "tg_zero_risk_volume_share",
+        "tg_top1_volume_share",
+        "tg_top5_volume_share",
+        "tg_n_wash_event_days",
+        "tg_n_lpi_event_days"
+      ],
+      "hc": [
+        "hc_top10_share",
+        "hc_top1_share",
+        "hc_hhi",
+        "hc_gini",
+        "hc_n_holders",
+        "hc_pool_share",
+        "hc_holder_growth_3d",
+        "hc_fresh_top10_share"
+      ],
+      "lq": [
+        "lq_liquidity_usd",
+        "lq_price_impact_buy",
+        "lq_turnover_7d",
+        "lq_reserve_quote_change"
+      ],
+      "cr": [
+        "cr_deploy_to_pool_hours",
+        "cr_creator_share",
+        "cr_creator_outflow_share",
+        "cr_creator_sold_to_pool_share",
+        "cr_creator_trade_share_7d",
+        "cr_creator_sell_share_7d",
+        "cr_serial_deployer",
+        "cr_via_factory"
+      ]
+    },
+    "preprocess": {
+      "skew_log_abs_gt": 2.0,
+      "clip_z": 5.0,
+      "upper_clip_quantile": {
+        "lq_price_impact_buy": 0.95,
+        "lq_turnover_7d": 0.95
+      }
+    },
+    "logistic_regression": {
+      "C": 0.3,
+      "max_iter": 2000
+    },
+    "gradient_boosting": {
+      "n_estimators": 100,
+      "max_depth": 2,
+      "learning_rate": 0.05,
+      "subsample": 0.8,
+      "min_samples_leaf": 3
+    },
+    "gb_seeds": [
+      101,
+      102,
+      103,
+      104,
+      105,
+      106,
+      107,
+      108,
+      109,
+      110,
+      111,
+      112,
+      113,
+      114,
+      115,
+      116,
+      117,
+      118,
+      119,
+      120
+    ],
+    "chain_proxy_cols": [
+      "cr_via_factory",
+      "cr_deploy_to_pool_hours"
+    ],
+    "evaluation": {
+      "precision_at_k": [
+        5,
+        10
+      ],
+      "n_bootstrap": 1000,
+      "cv_blocks": 3
+    },
+    "label_check": {
+      "total_labeled": 168,
+      "positives": 48,
+      "by_chain": {
+        "ethereum": [
+          13,
+          40
+        ],
+        "base": [
+          7,
+          24
+        ],
+        "solana": [
+          28,
+          104
+        ]
+      }
+    }
+  },
+  "risk_score_v2_config": {
+    "source": "project_choice",
+    "min_flagged_train": 5,
+    "min_abs_log_lift": 0.2231,
+    "lift_prior_strength": 2,
+    "max_flags": 6,
+    "consistency_halves": 2,
+    "logistic_C": 0.5,
+    "cut_grid": [
+      5,
+      10,
+      15,
+      20,
+      25,
+      30,
+      35,
+      40,
+      45,
+      50,
+      55,
+      60,
+      65,
+      70,
+      75,
+      80,
+      85,
+      90,
+      95
+    ],
+    "medium_fbeta": 2.0,
+    "high_fbeta": 1.0,
+    "cv_blocks": 3,
+    "candidates": [
+      {
+        "id": "top10_gt_30",
+        "feature": "hc_top10_share",
+        "op": ">",
+        "value": 0.3,
+        "group": "hc",
+        "kind": "behavior",
+        "label": "top-10 nắm {v:.0%} cung"
+      },
+      {
+        "id": "fresh_top10_gt_30",
+        "feature": "hc_fresh_top10_share",
+        "op": ">",
+        "value": 0.3,
+        "group": "hc",
+        "kind": "behavior",
+        "label": "ví mới trong top-10 nắm {v:.0%} cung"
+      },
+      {
+        "id": "wash_event",
+        "feature": "tg_n_wash_event_days",
+        "op": ">=",
+        "value": 1,
+        "group": "tg",
+        "kind": "behavior",
+        "label": "{v:.0f} ngày wash xác minh bằng swap"
+      },
+      {
+        "id": "lpi_event",
+        "feature": "tg_n_lpi_event_days",
+        "op": ">=",
+        "value": 1,
+        "group": "tg",
+        "kind": "behavior",
+        "label": "{v:.0f} ngày LPI xác minh bằng swap"
+      },
+      {
+        "id": "wash_screen",
+        "feature": "vp_n_wash_screen_days",
+        "op": ">=",
+        "value": 1,
+        "group": "vp",
+        "kind": "price_pattern",
+        "label": "{v:.0f} ngày qua sàng lọc wash"
+      },
+      {
+        "id": "lpi_screen",
+        "feature": "vp_n_lpi_screen_days",
+        "op": ">=",
+        "value": 1,
+        "group": "vp",
+        "kind": "price_pattern",
+        "label": "LPI pha 1 ({v:.0f} ngày)"
+      },
+      {
+        "id": "pump_dump_before",
+        "feature": "vp_n_pump_dump_before",
+        "op": ">=",
+        "value": 1,
+        "group": "vp",
+        "kind": "price_pattern",
+        "label": "{v:.0f} đợt pump & dump trước cutoff"
+      },
+      {
+        "id": "creator_sold",
+        "feature": "cr_creator_sold_to_pool_share",
+        "op": ">",
+        "value": 0.05,
+        "group": "cr",
+        "kind": "behavior",
+        "label": "creator bán {v:.0%} cung vào pool"
+      },
+      {
+        "id": "creator_sell_7d",
+        "feature": "cr_creator_sell_share_7d",
+        "op": ">",
+        "value": 0.05,
+        "group": "cr",
+        "kind": "behavior",
+        "label": "creator chiếm {v:.0%} volume bán 7 ngày"
+      },
+      {
+        "id": "impact_gt_10",
+        "feature": "lq_price_impact_buy",
+        "op": ">",
+        "value": 0.1,
+        "group": "lq",
+        "kind": "behavior",
+        "label": "lệnh mua 100 USD đẩy giá {v:.0%}"
+      },
+      {
+        "id": "liquidity_lt_5k",
+        "feature": "lq_liquidity_usd",
+        "op": "<",
+        "value": 5000,
+        "group": "lq",
+        "kind": "behavior",
+        "label": "thanh khoản {v:,.0f} USD"
+      },
+      {
+        "id": "buy_ratio_ge_90",
+        "feature": "tg_buy_ratio_7d",
+        "op": ">=",
+        "value": 0.9,
+        "group": "tg",
+        "kind": "behavior",
+        "label": "buy ratio 7 ngày {v:.0%}"
+      },
+      {
+        "id": "top5_vol_gt_80",
+        "feature": "tg_top5_volume_share",
+        "op": ">",
+        "value": 0.8,
+        "group": "tg",
+        "kind": "behavior",
+        "label": "top-5 trader chiếm {v:.0%} volume"
+      },
+      {
+        "id": "ret_gt_100",
+        "feature": "vp_ret_total",
+        "op": ">",
+        "value": 1.0,
+        "group": "vp",
+        "kind": "price",
+        "label": "giá tăng {v:+.0%} (bối cảnh)"
+      },
+      {
+        "id": "drawdown_ge_80",
+        "feature": "vp_max_drawdown",
+        "op": ">=",
+        "value": 0.8,
+        "group": "vp",
+        "kind": "protective",
+        "label": "đã giảm {v:.0%} từ đỉnh trước cutoff"
+      }
+    ]
+  },
+  "versions": {
+    "python": "3.11.16",
+    "sklearn": "1.9.1",
+    "pandas": "3.1.1",
+    "numpy": "2.4.6"
+  },
+  "label_check_ok": true
+}

@@ -1,11 +1,11 @@
-"""Sàng lọc tuần tự để chọn nhóm A/B (quy tắc sinh viên duyệt 2026-11-12).
+"""Sàng lọc tuần tự để chọn nhóm A/B (quy tắc chốt 2026-11-12).
 
 Làm gì:
 1. Xáo ngẫu nhiên ứng viên của một chuỗi (seed cố định), mỗi token chỉ xét một pool.
 2. EVM: bỏ token cũ (contract tạo > N ngày trước pool) TRƯỚC khi tốn lượt OHLCV.
 3. Thu nến ngày GeckoTerminal từ ngày tạo pool, gán cutoff, xếp nhóm A (chỉ dùng nến <= cutoff).
 4. Đủ điều kiện = có cutoff trong một tập VÀ còn hoạt động tại cutoff (volume TB 7 ngày lịch
-   tới cutoff >= ngưỡng trong split.yaml; sinh viên chọn 2026-11-13).
+   tới cutoff >= ngưỡng trong split.yaml; chốt 2026-11-13).
    B = token đủ điều kiện đầu tiên theo thứ tự ngẫu nhiên, tới khi đủ quota từng tập.
    A = token đạt tiêu chí A (không nằm trong B) tới khi đủ quota, hoặc hết trần sàng lọc.
 5. Lọc trước (chuỗi trong `prefilter_swap_days_chains`, 2026-11-13): đếm ngày có log Swap qua
@@ -16,7 +16,7 @@ Làm gì:
 
 Vì sao B vẫn là mẫu ngẫu nhiên: thứ tự đã xáo trước, nên "đủ điều kiện đầu tiên" là bốc
 ngẫu nhiên trong tập token đủ điều kiện. B có thể chứa token đạt tiêu chí A (cột meets_a).
-Nến thu ở đây cũng là OHLCV ngày đợt 1, dùng cho cổng 18/11.
+Nến thu ở đây cũng là OHLCV ngày đợt 1.
 
 Chạy:   .venv/bin/python scripts/screen_sample.py --chain solana
 Chạy lại cùng lệnh sẽ đọc cache và tiếp tục (cache không tính vào giới hạn tốc độ).
@@ -40,7 +40,7 @@ from memecoin.collect.activity import count_swap_days  # noqa: E402
 from memecoin.collect.common import load_config, midnight, utc_now, write_csv, write_json  # noqa: E402
 from memecoin.collect.evm import EvmReader  # noqa: E402
 from memecoin.collect.http import CollectionError, HttpClient  # noqa: E402
-from memecoin.collect.ohlcv import FIELDS as OHLCV_FIELDS, GeckoTerminal  # noqa: E402
+from memecoin.collect.ohlcv import FIELDS as OHLCV_FIELDS, GeckoTerminal, demo_client  # noqa: E402
 from memecoin.collect.window import token_is_new  # noqa: E402
 from memecoin.model.sampling import allocate, assign_cutoff  # noqa: E402
 
@@ -70,6 +70,11 @@ def main() -> int:
                              "lọc trước chỉ bỏ qua pool chắc chắn < 7 ngày giao dịch.")
     parser.add_argument("--prefetch-workers", type=int,
                         help="Số luồng hỏi trước log Swap (ghi đè `prefetch_workers` trong chains.yaml; 0 = tắt)")
+    parser.add_argument("--clip-before", type=date.fromisoformat,
+                        help="Pool tạo trước ngày này bị cửa sổ 180 ngày của GeckoTerminal cắt nến đầu đời → không "
+                             "thu OHLCV, không chọn, ghi split=clipped_180d")
+    parser.add_argument("--clip-from-order", type=int, default=0,
+                        help="Chỉ áp --clip-before cho pool có thứ tự xáo >= số này (giữ nguyên các pool đã sàng lọc trước đó)")
     args = parser.parse_args()
     output = args.output or ROOT / f"data/interim/task2/screening/{args.chain}"
     split, chains = load_config("split.yaml"), load_config("chains.yaml")
@@ -83,7 +88,10 @@ def main() -> int:
 
     gecko_cfg = chains["common"]["ohlcv"]
     gecko = GeckoTerminal(HttpClient(ROOT, "geckoterminal", gecko_cfg["max_requests_per_minute"] / 60,
-                                     offline=args.offline, max_requests=100000, secrets=secrets()), gecko_cfg)
+                                     offline=args.offline, max_requests=100000, secrets=secrets()), gecko_cfg,
+                         demo=demo_client(ROOT, gecko_cfg, offline=args.offline, max_requests=100000))
+    print(f"Nguồn nến khi thiếu cache: {'CoinGecko Demo (key)' if gecko.demo else 'GeckoTerminal keyless'}",
+          flush=True)
     reader, age_fallback = None, None
     if args.chain != "solana":
         chain_cfg = chains[args.chain]
@@ -261,6 +269,12 @@ def main() -> int:
         else:
             row["token_new"] = "pumpfun_mint"
         ohlcv_pools += 1  # trần tính cả pool bị lọc trước loại, để kết quả không đổi so với khi không lọc
+        if args.clip_before and order >= args.clip_from_order and creation < args.clip_before:
+            # Thiếu nến đầu đời thì không xác định được ngày giao dịch đầy đủ đầu tiên (tiêu chí A) và cutoff.
+            row.update(ohlcv_requested=False, split="clipped_180d", error="clipped_180d")
+            screened.append(row)
+            report_progress()
+            continue
         if use_prefilter:
             check = count_swap_days(prefilter_reader, pool, chains[args.chain], creation, last_cutoff,
                                     int(split["min_history_days"]))
@@ -279,12 +293,16 @@ def main() -> int:
         except CollectionError as exc:
             candles = []
             row.update(indexed=False, error=str(exc)[:200], candles=0)
+        if "Hết ngân sách" in str(row.get("error") or ""):
+            # Hết trần lần gọi (vd Demo 7.000/lần chạy): DỪNG, không ghi pool này là lỗi; chạy lại sẽ tiếp từ cache.
+            stop_reason = f"request_budget: {row['error'][:120]}"
+            break
         candles_out.extend(candles)
         result = assign_cutoff(candles, creation, split)
         row.update(cutoff=result.cutoff, split=result.split, first_close=result.first_close,
                    cutoff_close=result.cutoff_close, price_ratio=result.price_ratio, group_a=result.group_a,
                    active_volume_usd=result.active_volume_usd, active=result.active)
-        # Chỉ token còn hoạt động tại cutoff mới đủ điều kiện (phương án (a), 2026-11-13).
+        # Chỉ token còn hoạt động tại cutoff mới đủ điều kiện (2026-11-13).
         if result.split in SETS and result.active:
             if len(selected["B"][result.split]) < quota[result.split]:
                 row["selected_group"] = "B"

@@ -171,7 +171,7 @@ def test_not_reconstructable_carries_code_and_negative_addresses() -> None:
     assert skip.value.code == "skipped_logs"
 
 
-# --- dung sai số dư âm và xếp loại snapshot (config common.holder_snapshot, sinh viên chốt 2026-12-01) ---
+# --- dung sai số dư âm và xếp loại snapshot (config common.holder_snapshot) ---
 TOKEN = "0x" + "70" * 20
 # Tổng cung 1.000.000; contract token chi ra 50 đơn vị chưa từng nhận qua Transfer → âm 50 (5e-5 tổng cung).
 SMALL_NEGATIVE = [tr(ZERO, CREATOR, 1_000_000, 1, 100), tr(CREATOR, POOL, 600_000, 2, 200), tr(TOKEN, USER, 50, 3, 300)]
@@ -224,7 +224,7 @@ def test_xếp_loại_snapshot() -> None:
 
 def test_thiếu_số_đo_thì_không_bao_giờ_là_exact() -> None:
     q = lambda **kw: snapshot_quality(tolerance=1e-4, **kw)  # noqa: E731
-    # top-3 khớp nhưng chưa đối chiếu rộng (review 01/12): unchecked, không phải exact
+    # top-3 khớp nhưng chưa đối chiếu rộng: unchecked, không phải exact
     assert q(sanity="pass", supply_rel_diff=0.0, mismatch_share=None) == "unchecked"
     # chỉ Sync khớp, eth_call không chạy được: unchecked
     assert q(sanity="pass", supply_rel_diff=None, mismatch_share=None) == "unchecked"

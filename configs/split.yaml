@@ -73,6 +73,16 @@ sampling:
     # đủ 7 ngày giao dịch. Đi tiếp cùng thứ tự xáo nên 5.000 pool đầu giữ nguyên kết quả. Có lọc trước qua
     # Blockscout nên phần thêm gần như không tốn lượt GeckoTerminal. Hết 30.000 vẫn thiếu B thì báo số thật.
     base: 30000
+    # Solana 10.000 (sinh viên đồng ý 2026-12-04): sàng lọc thêm để bù nhóm A (hạn mức A giữ 40). Cùng thứ tự xáo
+    # nên 5.000 pool đầu giữ nguyên kết quả. Pool mới bị cửa sổ 180 ngày cắt nến đầu đời → loại (`--clip-before`).
+    solana: 10000
+  # Mở rộng mẫu lên 300 token tính cả C (giảng viên yêu cầu, sinh viên đồng ý 2026-12-04; PLAN Mục 4.1 "Sửa 04/12").
+  # Nhóm cũ giữ nguyên; thêm token B đủ điều kiện CHƯA chọn theo đúng thứ tự xáo cũ. `all` = lấy hết số có sẵn.
+  extension_2026_12_04:
+    extra_b:
+      ethereum: all
+      base: all
+      solana: {train: 36, validation: 18, test: 25}
   # Lọc trước bằng số ngày có log Swap (2026-11-13, sinh viên đồng ý làm): bỏ qua GeckoTerminal với pool
   # chắc chắn < min_history_days ngày có swap trong (ngày tạo, cutoff_end muộn nhất]. Pool bị loại vẫn tính
   # vào trần sàng lọc → tập chọn giống hệt khi không lọc. Base thêm 2026-11-18 (sinh viên đồng ý): key

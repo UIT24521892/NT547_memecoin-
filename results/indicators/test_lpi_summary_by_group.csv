@@ -1,0 +1,6 @@
+chain,split,group,tokens,candles,flagged_days,tokens_flagged,verifiable_days,confirmed_days,missed_by_gap
+base,test,B,5,40,0,0,0,0,1
+ethereum,test,A,4,31,0,0,0,0,0
+ethereum,test,B,33,264,4,4,4,0,0
+solana,test,A,13,104,1,1,1,0,0
+solana,test,B,38,304,1,1,1,0,0

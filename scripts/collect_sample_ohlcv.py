@@ -1,4 +1,4 @@
-"""Thu OHLCV nến giờ (+ ngày ở đợt 2) cho mẫu A/B(/C) đã chọn. Xem docs/COLLECTOR_RUNBOOK.md.
+"""Thu OHLCV nến giờ (+ ngày ở đợt 2) cho mẫu A/B(/C) đã chọn.
 
 Đợt 1: nến giờ từ (cutoff - 14 ngày) tới --end (mặc định 2026-11-19). Đợt 2 (chỉ từ 2026-11-23):
 nến giờ từ 2026-11-19 và nến ngày từ 2026-11-12 tới 2026-11-23 (ghi thêm vào thư mục round2).
@@ -19,7 +19,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from memecoin.collect.common import load_config, utc_now, write_csv, write_json  # noqa: E402
 from memecoin.collect.http import CollectionError, HttpClient  # noqa: E402
-from memecoin.collect.ohlcv import GeckoTerminal  # noqa: E402
+from memecoin.collect.ohlcv import GeckoTerminal, demo_client  # noqa: E402
 from memecoin.collect.sample_ohlcv import (HEAD_FIELDS, load_sample, merge_rounds, part_paths,  # noqa: E402
                                             plan_window)
 
@@ -95,7 +95,9 @@ def main() -> int:
         from dotenv import load_dotenv
         load_dotenv(ROOT / ".env", override=False)
     gecko = GeckoTerminal(HttpClient(ROOT, "geckoterminal", cfg["max_requests_per_minute"] / 60,
-                                     offline=args.offline, max_requests=100000), cfg)
+                                     offline=args.offline, max_requests=100000), cfg,
+                         demo=demo_client(ROOT, cfg, offline=args.offline, max_requests=100000))
+    print(f"Nguồn mạng: {'CoinGecko Demo (key)' if gecko.demo else 'GeckoTerminal keyless'}", flush=True)
     started, done, errors = time.monotonic(), 0, 0
     for i, (r, tf, (start, stop, clipped)) in enumerate(todo, 1):
         if args.max_seconds and time.monotonic() - started > args.max_seconds:

@@ -8,7 +8,7 @@ Dòng dữ liệu có thời điểm >= 00:00 UTC của ngày cutoff + 1 bị lo
 Điểm vào an toàn cho feature là `wash_features_as_of`.
 
 Đơn vị lượng cho zero-risk / circular đọc từ `zero_risk.unit` (`quote` | `usd`), không
-tự chuyển đổi: `usd` mà cột `amount_usd` chưa đủ thì báo lỗi. Xem docs/INDICATORS_WASH.md.
+tự chuyển đổi: `usd` mà cột `amount_usd` chưa đủ thì báo lỗi. Xem docs/METHODOLOGY.md.
 """
 from __future__ import annotations
 

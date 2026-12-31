@@ -1,4 +1,4 @@
-"""Trần swap theo phương án 3 (sinh viên chốt 2026-11-20).
+"""Trần swap giữ phần sát cutoff (quy ước từ 2026-11-20).
 
 Trần đếm swap thật và đọc từ cutoff lùi về, nên khi chạm trần thì phần bị thiếu là đầu cửa sổ,
 không phải các ngày sát cutoff. Dữ liệu giả lập nằm trong file này.

@@ -27,6 +27,8 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from memecoin.collect.common import load_config  # noqa: E402
+from memecoin.collect.evm_swaps import dropped_log_share, usable_for_analysis  # noqa: E402
 from memecoin.indicators import wash_trading as wt  # noqa: E402
 
 INTERIM = ROOT / "data" / "interim"
@@ -120,7 +122,9 @@ def load_swaps(sel: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFr
             fj, fc = base.with_suffix(".json"), base.with_suffix(".csv")
             if fj.exists() and fc.exists():
                 meta = json.loads(fj.read_text())
-                if meta.get("complete") and not meta.get("swaps_partial"):
+                rec["dropped_log_share"] = round(dropped_log_share(meta), 6)
+                # bỏ ≤ ngưỡng log Swap không giải mã được vẫn dùng (thresholds.yaml data_quality, chốt 2026-12-06)
+                if usable_for_analysis(meta, float(load_config("thresholds.yaml")["data_quality"]["evm_swap_max_dropped_log_share"])):
                     s = read_pinned(fc)
                     files.append(str(fc.relative_to(ROOT)))
                     if len(s) != int(meta["swaps"]):
@@ -148,13 +152,20 @@ def main() -> None:
     ap.add_argument("--splits", nargs="+", default=["train", "validation"])
     ap.add_argument("--group-c", action="store_true", help="chạy cho nhóm C (đo false positive), ghi vào indicators/group_c/")
     ap.add_argument("--out", default=None)
+    ap.add_argument("--test-prep", action="store_true",
+                    help="CHỈ chuẩn bị tập test (docs/TEST_PROTOCOL.md bước 2): A/B split test, ghi vào indicators_test/; "
+                         "chỉ dùng dữ liệu <= cutoff nên không đụng nhãn")
     a = ap.parse_args()
     global GROUP_C
     GROUP_C = a.group_c
+    if a.test_prep:
+        if a.group_c or a.out:
+            sys.exit("--test-prep không đi cùng --group-c / --out (thư mục đầu ra cố định).")
+        a.splits, a.out = ["test"], str(INTERIM / "indicators_test" / "wash_trading")
+    elif "test" in a.splits:
+        sys.exit("Không chạy tập test ở giai đoạn này (test chỉ chạy một lần cuối; chuẩn bị bằng --test-prep).")
     if a.out is None:
         a.out = str(INTERIM / "indicators" / ("group_c" if GROUP_C else "") / "wash_trading")
-    if "test" in a.splits:
-        sys.exit("Không chạy tập test ở giai đoạn này (test chỉ chạy một lần cuối).")
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     cfg = yaml.safe_load((ROOT / "configs" / "thresholds.yaml").read_text())

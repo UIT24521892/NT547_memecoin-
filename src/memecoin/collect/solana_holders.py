@@ -1,6 +1,6 @@
 """Dựng holder snapshot Solana (Token-2022) tại cutoff từ lịch sử giao dịch của địa chỉ mint, rồi đối chiếu.
 
-Module làm gì (sinh viên duyệt 02/12, tiếp bài thử `scripts/pilot_solana_holders.py`):
+Module làm gì:
 1. **Dựng lại:** đọc mọi giao dịch thành công có tham chiếu mint, từ lúc tạo token tới hết ngày cutoff (Helius
    `getTransactionsForAddress`, `sortOrder=asc`). Với mỗi tài khoản token (token account) của mint, số dư tại
    cutoff = `postTokenBalances` ở lần xuất hiện CUỐI trong các giao dịch đó ("lần quan sát cuối").
@@ -11,7 +11,7 @@ Module làm gì (sinh viên duyệt 02/12, tiếp bài thử `scripts/pilot_sola
 Vì sao cần cách này: Solana RPC không cho hỏi số dư quá khứ (không có `eth_call` tại block cũ như EVM), nên số
 dư tại cutoff chỉ suy được từ chính các giao dịch.
 
-Ba số đo cho `quality` (cùng ý nghĩa và cùng hàm `snapshot_quality` với EVM, docs/EVM_ONCHAIN.md Mục 3b):
+Ba số đo cho `quality` (cùng ý nghĩa và cùng hàm `snapshot_quality` với EVM; ngưỡng ở configs/chains.yaml):
 - `supply_rel_diff`: |Σ số dư dựng lại − tổng cung tại cutoff| / tổng cung. Tổng cung tính từ chính dữ liệu:
   Σ qua mọi giao dịch của mint (Σ post − Σ pre) — mint/burn luôn tham chiếu mint nên không sót, còn lệnh chuyển
   ví → ví không đổi tổng. KHÔNG so với 1 tỷ vì token có thể bị đốt (burn).
@@ -255,7 +255,7 @@ def classify(*, replay: HolderReplay, diagnosis: dict[str, Any] | None, toleranc
     quality = "reject" if not history_complete else snapshot_quality(
         sanity=sanity, tolerance=tolerance, supply_rel_diff=supply_rel, mismatch_share=mismatch, negative_share=0.0)
     # CHẨN ĐOÁN, không dùng cho quality: nếu thay số dư các tài khoản lệch bằng số dư thật thì tổng cung còn lệch
-    # bao nhiêu. Bằng 0 nghĩa là phần lệch nằm gọn trong các tài khoản đã đối chiếu (đề xuất sửa, chờ sinh viên).
+    # bao nhiêu. Bằng 0 nghĩa là phần lệch nằm gọn trong các tài khoản đã đối chiếu (chỉ ghi lại, không sửa số).
     corrected = None
     if done and supply > 0:
         corrected = abs(replay.total_balance() - int(diagnosis.get("net_excess_raw", "0")) - supply) / supply
@@ -294,6 +294,19 @@ def full_page_credits(n_returned: int) -> int:
     return max(10, 10 * math.ceil(n_returned / 100))
 
 
+# Credit ước tính một lần `getTransactionsForAddress` theo nhà cung cấp (details, số giao dịch trả về).
+# Helius: docs đọc 2026-12-02 (full 10/100 tx, chữ ký 10/lần). Solana Tracker: docs đọc 2026-12-07
+# (docs.solanatracker.io/solana-rpc/credits-and-rate-limits.md, "Full-history scans" 5 credit/lần, mọi chế độ).
+# Các lời gọi khác (getSignaturesForAddress, getTransaction, getAccountInfo) là 1 credit ở cả hai.
+TFA_PRICING: dict[str, Callable[[str, int], int]] = {
+    "helius": lambda details, n: full_page_credits(n) if details == "full" else 10,
+    "solanatracker": lambda details, n: 5,
+}
+# Cỡ trang tối đa của chế độ full: Helius nhận 1.000 (giữ nguyên để dùng lại cache cũ); Solana Tracker trả
+# lỗi -32602 "limit must be between 1 and 100" khi xin 1.000 (đo 2026-12-07).
+FULL_PAGE_LIMIT: dict[str, int] = {"helius": 1000, "solanatracker": 100}
+
+
 # ---------------------------------------------------------------------------------------------------------------
 # Phần gọi mạng (qua HttpClient: cache + retry + rate limit)
 # ---------------------------------------------------------------------------------------------------------------
@@ -319,16 +332,39 @@ class CreditLedger:
 class HeliusHolders:
     """Các lời gọi Helius cho holder snapshot; mỗi lời gọi đi qua HttpClient và cộng credit vào sổ."""
 
-    def __init__(self, client: HttpClient, url: str, ledger: CreditLedger, max_tx_version: int = 1) -> None:
+    def __init__(self, client: HttpClient, url: str, ledger: CreditLedger, max_tx_version: int = 1,
+                 pricing: str = "helius", std_client: HttpClient | None = None) -> None:
+        """`std_client` (tuỳ chọn): client riêng cho các phương thức THƯỜNG (không phải getTransactionsForAddress),
+        dùng khi nhà cung cấp giới hạn nhịp khác nhau theo nhóm phương thức (Solana Tracker Free: Full-history
+        1 lần/giây, còn lại 5 lần/giây chung). None = mọi lời gọi qua `client` như cũ."""
+        if pricing not in TFA_PRICING:
+            raise ValueError(f"Không biết bảng giá {pricing!r}.")
         self.client, self.url, self.ledger, self.max_tx_version = client, url, ledger, max_tx_version
+        self.pricing, self.std_client = pricing, std_client
+
+    def _clients(self) -> list[HttpClient]:
+        return [self.client] + ([self.std_client] if self.std_client is not None else [])
+
+    @property
+    def network_requests(self) -> int:
+        return sum(c.network_requests for c in self._clients())
+
+    @property
+    def cache_hits(self) -> int:
+        return sum(c.cache_hits for c in self._clients())
+
+    def _tfa_credits(self, details: str, n_returned: int) -> int:
+        """Credit ước tính của một lần `getTransactionsForAddress` theo bảng giá của nhà cung cấp."""
+        return TFA_PRICING[self.pricing](details, n_returned)
 
     def _call(self, method: str, params: list[Any], credits: Callable[[Response], int], worst: int) -> Response:
         """Gọi một RPC; trước khi gọi kiểm còn đủ `worst` credit, sau khi gọi mạng cộng credit thật ước tính."""
-        hits = self.client.cache_hits
-        if not self.client.offline:
+        client = self.std_client if (self.std_client is not None and method != "getTransactionsForAddress") else self.client
+        hits = client.cache_hits
+        if not client.offline:
             self.ledger.check(worst)
-        response = self.client.rpc(self.url, method, params)
-        if self.client.cache_hits == hits:  # gọi mạng thật
+        response = client.rpc(self.url, method, params)
+        if client.cache_hits == hits:  # gọi mạng thật
             self.ledger.spent += credits(response)
             self.ledger.calls += 1
             self.ledger.fresh_raw_refs.append(response.raw_ref)
@@ -355,7 +391,8 @@ class HeliusHolders:
         cursor, count, pages, complete = None, 0, 0, False
         while count <= cap:
             options = self._tfa_options("signatures", start, end, "asc", 1000, cursor)
-            response = self._call("getTransactionsForAddress", [address, options], lambda r: 10, 10)
+            response = self._call("getTransactionsForAddress", [address, options],
+                                  lambda r: self._tfa_credits("signatures", 1000), self._tfa_credits("signatures", 1000))
             pages += 1
             result = response.data["result"]
             count += len(result["data"])
@@ -370,9 +407,10 @@ class HeliusHolders:
         cursor, pages, complete, reason = None, 0, False, "transaction_cap"
         tokens: set[str] = set()
         while replay.transactions < max_transactions:
-            options = self._tfa_options("full", start, end, "asc", 1000, cursor)
+            options = self._tfa_options("full", start, end, "asc", FULL_PAGE_LIMIT[self.pricing], cursor)
             response = self._call("getTransactionsForAddress", [replay.mint, options],
-                                  lambda r: full_page_credits(len(r.data["result"]["data"])), 100)
+                                  lambda r: self._tfa_credits("full", len(r.data["result"]["data"])),
+                                  self._tfa_credits("full", FULL_PAGE_LIMIT[self.pricing]))
             pages += 1
             result = response.data["result"]
             for tx in result["data"]:
@@ -418,7 +456,8 @@ class HeliusHolders:
         # Trang toàn giao dịch sau cutoff, hoặc chưa tìm được giao dịch có ghi số dư: lọc thời gian phía Helius.
         for limit in (1, max_walk):
             options = self._tfa_options("full", 0, cutoff_end, "desc", limit, None)
-            tfa = self._call("getTransactionsForAddress", [account, options], lambda r: 10, 10)
+            tfa = self._call("getTransactionsForAddress", [account, options],
+                             lambda r: self._tfa_credits("full", len(r.data["result"]["data"])), self._tfa_credits("full", limit))
             data = tfa.data["result"]["data"]
             for tx in data:
                 if int(tx["blockTime"]) >= cutoff_end:

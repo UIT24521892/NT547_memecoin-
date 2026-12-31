@@ -24,7 +24,7 @@ class HeliusReader:
 
         `sort_order="desc"`: đọc từ cuối cửa sổ lùi về (dùng cho swap: chạm trần thì giữ phần sát cutoff).
         `count_if`: trần chỉ đếm giao dịch thoả điều kiện (vd. swap thật của pool); None = đếm mọi giao dịch.
-        Mặc định giữ hành vi cũ (asc, đếm mọi giao dịch) cho discovery. Sinh viên chốt 2026-11-20 (phương án 3).
+        Mặc định giữ hành vi cũ (asc, đếm mọi giao dịch) cho discovery. (Quy ước từ 2026-11-20.)
         """
         if start >= end or not 1 <= page_size <= 1000 or max_pages < 1 or sort_order not in {"asc", "desc"}:
             raise ValueError("Cửa sổ hoặc phân trang không hợp lệ.")

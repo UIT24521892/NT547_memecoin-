@@ -79,7 +79,7 @@ def drop_token_outputs(out: Path, token: str, entry: dict[str, Any]) -> None:
     """Token chạy lỗi ở lượt này: gỡ hàng cũ của nó khỏi các bảng gộp và ghi lỗi vào manifest.json.
 
     Không làm vậy thì `holder_snapshots.csv` vẫn giữ hàng `quality=exact` của lượt trước trong khi `manifest.csv`
-    đã ghi lỗi (review 01/12). Dữ liệu thô còn trong cache nên chạy lại là dựng lại được.
+    đã ghi lỗi. Dữ liệu thô còn trong cache nên chạy lại là dựng lại được.
     """
     for name, fields in (("holder_snapshots.csv", SNAP_FIELDS), ("lp_holder_snapshots.csv", LP_SNAP_FIELDS),
                          ("lp_summary.csv", LP_SUMMARY_FIELDS), ("creator_history.csv", CREATOR_FIELDS)):
@@ -223,7 +223,7 @@ def process_token(reader: EvmReader, rpc: EvmReader | None, chain_cfg: dict[str,
         call = sanity_parts["eth_call"]
         # Có số dư âm đã bỏ (trong dung sai) thì luôn đối chiếu rộng, kể cả khi top-3 khớp.
         clamped = int(summary.get("negative_clamped_raw", "0")) > 0
-        # Luôn đối chiếu rộng khi eth_call chạy được (review 01/12: top-3 khớp chưa đủ để gọi là exact;
+        # Luôn đối chiếu rộng khi eth_call chạy được (top-3 khớp chưa đủ để gọi là exact;
         # token Ethereum 0xde521cc0 lệch ở hạng 2, 5, 16, 36 và chỉ bị bắt vì hạng 2 nằm trong top-3).
         if (call.get("status") in ("pass", "fail") or clamped) and rpc is not None and args.diag_holders > 0:
             diagnosis = balance_diagnosis(rpc, token, block, rows, int(summary["supply_raw"]), args.diag_holders)

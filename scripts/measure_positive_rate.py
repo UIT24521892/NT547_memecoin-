@@ -1,4 +1,4 @@
-"""Đo thử tỷ lệ ca dương cho cổng 18/11 (PLAN Mục 5.2, Mục 7). Chạy offline, không gọi API.
+"""Đo thử tỷ lệ ca dương của nhãn kết cục (docs/METHODOLOGY.md). Chạy offline, không gọi API.
 
 Làm gì:
 1. Đọc nến ngày và danh sách token đã sàng lọc của một chuỗi (đầu ra của scripts/screen_sample.py).
@@ -8,7 +8,7 @@ Làm gì:
    - rug pull theo configs/thresholds.yaml (thiếu nến KHÔNG coi là volume 0, như config);
    - số ngày có nến và số ngày "im lặng" ở cuối cửa sổ (không có nến nào = không có giao dịch
      được GeckoTerminal ghi nhận). Đây là phần định nghĩa hiện tại bỏ sót.
-4. Báo tỷ lệ trên hai tập: (a) token đã chọn vào A/B (đúng định nghĩa cổng),
+4. Báo tỷ lệ trên hai tập: (a) token đã chọn vào A/B (tập dùng để quyết định),
    (b) mọi token đủ điều kiện đã sàng lọc (để ước lượng ổn định hơn, chỉ tham khảo).
 5. (thêm 2026-11-18) Khoảng tin cậy Wilson 95%; tách token thiếu dữ liệu nhãn (không có nến nào trong
    cửa sổ, hoặc pool thu trước khi cửa sổ kết thúc) khỏi mẫu số; mô tả mức giảm từ đỉnh TRƯỚC cutoff
@@ -33,9 +33,9 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from memecoin.collect.common import load_config, utc_now  # noqa: E402
 
-ALLOWED_SPLITS = ("train", "validation")   # cổng chỉ được đo trên cutoff trước T2
+ALLOWED_SPLITS = ("train", "validation")   # chỉ được đo trên cutoff trước T2
 SILENT_DAYS = (7, 14)                      # đề xuất để báo cáo, chưa phải định nghĩa target
-GATE_RANGE = (0.05, 0.50)                  # PLAN Mục 5.2/7, cổng 18/11 (đề xuất)
+GATE_RANGE = (0.05, 0.50)                  # khoảng chấp nhận (đề xuất của đồ án)
 PRE_CUTOFF_CRASH = 0.80                    # chỉ để mô tả token đã sụp trước cutoff
 
 

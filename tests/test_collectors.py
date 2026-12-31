@@ -313,7 +313,7 @@ def test_evm_cached_prefix_does_not_prevent_resume(monkeypatch: pytest.MonkeyPat
 
 
 def test_cache_pointer_read_during_rewrite_sees_complete_version(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Ca review Codex 12/11: đọc pointer trong lúc tiến trình khác ghi đè không được JSONDecodeError."""
+    """Đọc pointer trong lúc tiến trình khác ghi đè không được JSONDecodeError."""
     import os
     import threading
     from memecoin.collect import common

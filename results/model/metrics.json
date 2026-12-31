@@ -1,0 +1,1099 @@
+{
+  "label_check": {
+    "ok": true,
+    "actual": {
+      "total": 168,
+      "positives": 48,
+      "by_chain": {
+        "base": [
+          7,
+          24
+        ],
+        "ethereum": [
+          13,
+          40
+        ],
+        "solana": [
+          28,
+          104
+        ]
+      }
+    },
+    "expected": {
+      "total": 168,
+      "positives": 48,
+      "by_chain": {
+        "ethereum": [
+          13,
+          40
+        ],
+        "base": [
+          7,
+          24
+        ],
+        "solana": [
+          28,
+          104
+        ]
+      }
+    }
+  },
+  "n_ab_without_label": 3,
+  "counts": {
+    "train": {
+      "n": 120,
+      "pos": 37
+    },
+    "validation": {
+      "n": 48,
+      "pos": 11
+    }
+  },
+  "validation_by_chain": {
+    "base": {
+      "n": 4,
+      "pos": 1
+    },
+    "ethereum": {
+      "n": 8,
+      "pos": 1
+    },
+    "solana": {
+      "n": 36,
+      "pos": 9
+    }
+  },
+  "methods": {
+    "naive": {
+      "n": 48,
+      "n_pos": 11,
+      "pr_auc": 0.45454545454545453,
+      "threshold": 0.5,
+      "confusion": {
+        "tp": 7,
+        "fp": 5,
+        "fn": 4,
+        "tn": 32
+      },
+      "recall": 0.6363636363636364,
+      "precision": 0.5833333333333334,
+      "precision_at_5": 0.5833333333333334,
+      "precision_at_10": 0.5833333333333334,
+      "brier": null,
+      "ci95": {
+        "pr_auc": [
+          0.21664772727272724,
+          0.727275432900433
+        ],
+        "p@5": [
+          0.2727272727272727,
+          0.875
+        ],
+        "p@10": [
+          0.2696899224806201,
+          0.8333333333333334
+        ],
+        "recall": [
+          0.3333333333333333,
+          0.9090909090909091
+        ],
+        "precision": [
+          0.2727272727272727,
+          0.875
+        ]
+      },
+      "train_pr_auc": 0.4477281629455543
+    },
+    "ret_continuous": {
+      "n": 48,
+      "n_pos": 11,
+      "pr_auc": 0.8014054264054264,
+      "threshold": 1.0,
+      "confusion": {
+        "tp": 7,
+        "fp": 5,
+        "fn": 4,
+        "tn": 32
+      },
+      "recall": 0.6363636363636364,
+      "precision": 0.5833333333333334,
+      "precision_at_5": 1.0,
+      "precision_at_10": 0.7,
+      "brier": null,
+      "ci95": {
+        "pr_auc": [
+          0.5666489836944383,
+          0.9666671888053469
+        ],
+        "p@5": [
+          0.4,
+          1.0
+        ],
+        "p@10": [
+          0.3,
+          1.0
+        ],
+        "recall": [
+          0.3333333333333333,
+          0.9090909090909091
+        ],
+        "precision": [
+          0.2727272727272727,
+          0.875
+        ]
+      },
+      "train_pr_auc": 0.6092124553769848
+    },
+    "rule": {
+      "n": 48,
+      "n_pos": 11,
+      "pr_auc": 0.1897727272727273,
+      "threshold": 10.0,
+      "confusion": {
+        "tp": 1,
+        "fp": 25,
+        "fn": 10,
+        "tn": 12
+      },
+      "recall": 0.09090909090909091,
+      "precision": 0.038461538461538464,
+      "precision_at_5": 0.0,
+      "precision_at_10": 0.0,
+      "brier": null,
+      "ci95": {
+        "pr_auc": [
+          0.09781330437580438,
+          0.3024203431372549
+        ],
+        "p@5": [
+          0.0,
+          0.0
+        ],
+        "p@10": [
+          0.0,
+          0.12000000000000002
+        ],
+        "recall": [
+          0.0,
+          0.31302083333333286
+        ],
+        "precision": [
+          0.0,
+          0.13636363636363635
+        ]
+      },
+      "train_pr_auc": 0.2697065555083827
+    },
+    "lr": {
+      "n": 48,
+      "n_pos": 11,
+      "pr_auc": 0.8186409550045914,
+      "threshold": 0.369938336461993,
+      "confusion": {
+        "tp": 10,
+        "fp": 5,
+        "fn": 1,
+        "tn": 32
+      },
+      "recall": 0.9090909090909091,
+      "precision": 0.6666666666666666,
+      "precision_at_5": 0.8,
+      "precision_at_10": 0.7,
+      "brier": 0.09450265415976915,
+      "ci95": {
+        "pr_auc": [
+          0.5942317601088609,
+          0.9679953974596831
+        ],
+        "p@5": [
+          0.4,
+          1.0
+        ],
+        "p@10": [
+          0.4,
+          1.0
+        ],
+        "recall": [
+          0.7,
+          1.0
+        ],
+        "precision": [
+          0.41654411764705884,
+          0.8948684210526314
+        ]
+      },
+      "train_pr_auc": 0.9527892545297885
+    },
+    "gb": {
+      "n": 48,
+      "n_pos": 11,
+      "pr_auc": 0.8873556998556998,
+      "threshold": 0.2700280375643861,
+      "confusion": {
+        "tp": 11,
+        "fp": 5,
+        "fn": 0,
+        "tn": 32
+      },
+      "recall": 1.0,
+      "precision": 0.6875,
+      "precision_at_5": 1.0,
+      "precision_at_10": 0.8,
+      "brier": 0.06989490220567489,
+      "ci95": {
+        "pr_auc": [
+          0.7044712436256554,
+          0.9909090909090907
+        ],
+        "p@5": [
+          0.6,
+          1.0
+        ],
+        "p@10": [
+          0.4,
+          1.0
+        ],
+        "recall": [
+          1.0,
+          1.0
+        ],
+        "precision": [
+          0.45443181818181816,
+          0.9166666666666666
+        ]
+      },
+      "train_pr_auc": 1.0
+    }
+  },
+  "cv_train": {
+    "lr": {
+      "pooled_oof_pr_auc": 0.7131717033029993,
+      "per_block": [
+        {
+          "block": 0,
+          "n": 40,
+          "pos": 13,
+          "pr_auc": 0.6603436975510554
+        },
+        {
+          "block": 1,
+          "n": 40,
+          "pos": 14,
+          "pr_auc": 0.8844547317761604
+        },
+        {
+          "block": 2,
+          "n": 40,
+          "pos": 10,
+          "pr_auc": 0.7737698412698413
+        }
+      ],
+      "threshold_from_oof": 0.369938336461993,
+      "note": "Cửa sổ nhãn 30 ngày dài hơn khoảng cutoff của train (35 ngày): các khối không tách sạch về thời gian."
+    },
+    "gb": {
+      "pooled_oof_pr_auc": 0.6694329924043321,
+      "per_block": [
+        {
+          "block": 0,
+          "n": 40,
+          "pos": 13,
+          "pr_auc": 0.6566211324906976
+        },
+        {
+          "block": 1,
+          "n": 40,
+          "pos": 14,
+          "pr_auc": 0.7479114338042909
+        },
+        {
+          "block": 2,
+          "n": 40,
+          "pos": 10,
+          "pr_auc": 0.7969064707222602
+        }
+      ],
+      "threshold_from_oof": 0.2700280375643861,
+      "note": "Cửa sổ nhãn 30 ngày dài hơn khoảng cutoff của train (35 ngày): các khối không tách sạch về thời gian."
+    },
+    "rule_in_train": {
+      "pr_auc": 0.2697065555083827
+    },
+    "baseline_prevalence_train": 0.30833333333333335,
+    "baseline_prevalence_validation": 0.22916666666666666
+  },
+  "naive_false_alarms": {
+    "train": {
+      "flagged": 23,
+      "flagged_positive": 15,
+      "flagged_not_collapsed": 8,
+      "precision": 0.6521739130434783
+    },
+    "validation": {
+      "flagged": 12,
+      "flagged_positive": 7,
+      "flagged_not_collapsed": 5,
+      "precision": 0.5833333333333334
+    },
+    "train+validation": {
+      "flagged": 35,
+      "flagged_positive": 22,
+      "flagged_not_collapsed": 13,
+      "precision": 0.6285714285714286
+    },
+    "by_group": {
+      "A": {
+        "flagged": 26,
+        "flagged_positive": 17,
+        "flagged_not_collapsed": 9,
+        "precision": 0.6538461538461539
+      },
+      "B": {
+        "flagged": 9,
+        "flagged_positive": 5,
+        "flagged_not_collapsed": 4,
+        "precision": 0.5555555555555556
+      }
+    }
+  },
+  "flag_fisher_p_train": {
+    "top10_gt_30": 1.0,
+    "fresh_top10_gt_30": 1.0,
+    "wash_event": 0.5233893557422968,
+    "lpi_event": 1.0,
+    "wash_screen": 1.0,
+    "lpi_screen": 0.010430059756628321,
+    "drawdown_ge_80": 0.06811953354966262,
+    "impact_gt_10": 0.00010306144616901487,
+    "liquidity_lt_5k": 3.145835381877049e-05,
+    "creator_sold": 0.08654804816320269,
+    "creator_sell_7d": 1.0
+  },
+  "rule_levels": {
+    "medium_cut": 20,
+    "high_cut_chosen_on_train": 10.0,
+    "flag_rates_train": {
+      "top10_gt_30": 32,
+      "fresh_top10_gt_30": 1,
+      "wash_event": 2,
+      "lpi_event": 0,
+      "wash_screen": 7,
+      "lpi_screen": 14,
+      "drawdown_ge_80": 44,
+      "impact_gt_10": 39,
+      "liquidity_lt_5k": 46,
+      "creator_sold": 4,
+      "creator_sell_7d": 2
+    },
+    "flag_rates_validation": {
+      "top10_gt_30": 6,
+      "fresh_top10_gt_30": 0,
+      "wash_event": 3,
+      "lpi_event": 0,
+      "wash_screen": 4,
+      "lpi_screen": 5,
+      "drawdown_ge_80": 15,
+      "impact_gt_10": 15,
+      "liquidity_lt_5k": 18,
+      "creator_sold": 2,
+      "creator_sell_7d": 1
+    }
+  },
+  "gb_seed_pr_auc_validation": {
+    "seeds": [
+      101,
+      102,
+      103,
+      104,
+      105,
+      106,
+      107,
+      108,
+      109,
+      110,
+      111,
+      112,
+      113,
+      114,
+      115,
+      116,
+      117,
+      118,
+      119,
+      120
+    ],
+    "values": [
+      0.9032148407148408,
+      0.8880994005994006,
+      0.8873556998556998,
+      0.8592171717171717,
+      0.9088203463203463,
+      0.8970959595959596,
+      0.8788641913641914,
+      0.9127886002886003,
+      0.8592171717171717,
+      0.8743686868686869,
+      0.9014249639249639,
+      0.8987193362193362,
+      0.8608766233766234,
+      0.8918512043512044,
+      0.9107323232323232,
+      0.8918512043512044,
+      0.8970959595959596,
+      0.8743686868686869,
+      0.8841089466089466,
+      0.8933441558441558
+    ],
+    "median": 0.8918512043512044,
+    "min": 0.8592171717171717,
+    "max": 0.9127886002886003,
+    "note": "metrics.methods.gb dùng xác suất trung bình của 20 seed"
+  },
+  "lr_top_coefficients_train": [
+    {
+      "feature": "hc_pool_share",
+      "coef": -0.8069769843045697
+    },
+    {
+      "feature": "hc_gini",
+      "coef": -0.6916300616687845
+    },
+    {
+      "feature": "vp_volume_change_max",
+      "coef": -0.6707424742098521
+    },
+    {
+      "feature": "cr_creator_outflow_share",
+      "coef": -0.6671256165277164
+    },
+    {
+      "feature": "tg_two_sided_volume_share",
+      "coef": -0.48128464030949125
+    },
+    {
+      "feature": "hc_holder_growth_3d",
+      "coef": 0.4679143129827288
+    },
+    {
+      "feature": "lq_price_impact_buy",
+      "coef": -0.4471460347279062
+    },
+    {
+      "feature": "hc_fresh_top10_share",
+      "coef": -0.42065869300507513
+    }
+  ],
+  "paired_pr_auc_vs_ret_continuous": {
+    "naive": {
+      "delta": -0.3468599718599719,
+      "ci95": [
+        -0.48356137163490104,
+        -0.1832083003202044
+      ]
+    },
+    "rule": {
+      "delta": -0.6116326991326991,
+      "ci95": [
+        -0.7982675438596489,
+        -0.39788090645228263
+      ]
+    },
+    "lr": {
+      "delta": 0.017235528599164995,
+      "ci95": [
+        -0.16537974839058425,
+        0.1876147972922999
+      ]
+    },
+    "gb": {
+      "delta": 0.0859502734502734,
+      "ci95": [
+        -0.10903363472528639,
+        0.28844513104284764
+      ]
+    }
+  },
+  "paired_pr_auc_vs_naive": {
+    "rule": {
+      "delta": -0.26477272727272727,
+      "ci95": [
+        -0.5300324431574431,
+        -0.06780005411255415
+      ]
+    },
+    "lr": {
+      "delta": 0.3640955004591369,
+      "ci95": [
+        0.16591515211853985,
+        0.5395634920634919
+      ]
+    },
+    "gb": {
+      "delta": 0.4328102453102453,
+      "ci95": [
+        0.18852267156862731,
+        0.6467288961038961
+      ]
+    }
+  },
+  "rule_score_v2": {
+    "cuts_from_train_oof": {
+      "high_cut": 95.0,
+      "medium_cut": 5.0,
+      "f_high_oof": 0.0,
+      "f_medium_oof": 0.4857142857142857,
+      "degenerate_high": true,
+      "edge": {
+        "high": true,
+        "medium": true
+      }
+    },
+    "metrics_validation": {
+      "n": 48,
+      "n_pos": 11,
+      "pr_auc": 0.5192837465564738,
+      "threshold": 95.0,
+      "confusion": {
+        "tp": 0,
+        "fp": 0,
+        "fn": 11,
+        "tn": 37
+      },
+      "recall": 0.0,
+      "precision": null,
+      "precision_at_5": 0.7142857142857142,
+      "precision_at_10": 0.6428571428571429,
+      "brier": null,
+      "ci95": {
+        "pr_auc": [
+          0.26455208333333335,
+          0.8055871212121212
+        ],
+        "p@5": [
+          0.3198571428571429,
+          1.0
+        ],
+        "p@10": [
+          0.3,
+          0.9
+        ],
+        "recall": [
+          0.0,
+          0.0
+        ],
+        "precision": null
+      },
+      "train_pr_auc": 0.5252951218626276,
+      "n_flagged_high": 0,
+      "ci95_precision_note": "không ghi CI: chỉ 0 token mức cao (< 5)"
+    },
+    "paired_pr_auc_v2_minus": {
+      "naive": {
+        "delta": 0.06473829201101927,
+        "ci95": [
+          -0.025402930402930315,
+          0.23077256944444446
+        ]
+      },
+      "ret_continuous": {
+        "delta": -0.28212167984895264,
+        "ci95": [
+          -0.45857768865121795,
+          -0.0632558539944904
+        ]
+      },
+      "rule_v1": {
+        "delta": 0.3295110192837465,
+        "ci95": [
+          0.0945403357903358,
+          0.6210603568580543
+        ]
+      },
+      "lr": {
+        "delta": -0.29935720844811764,
+        "ci95": [
+          -0.4543759902951078,
+          -0.11457621835079271
+        ]
+      },
+      "gb": {
+        "delta": -0.36807195329922604,
+        "ci95": [
+          -0.5906677647749076,
+          -0.1114502939333629
+        ]
+      }
+    },
+    "oof_train_pr_auc": 0.5062170759229583,
+    "train_in_sample_pr_auc": 0.5252951218626276,
+    "levels_validation": {
+      "thấp": {
+        "n": 36,
+        "pos": 4
+      },
+      "trung bình": {
+        "n": 12,
+        "pos": 7
+      },
+      "cao": {
+        "n": 0,
+        "pos": 0
+      }
+    },
+    "levels_train": {
+      "thấp": {
+        "n": 92,
+        "pos": 18
+      },
+      "trung bình": {
+        "n": 28,
+        "pos": 19
+      },
+      "cao": {
+        "n": 0,
+        "pos": 0
+      }
+    },
+    "n_high_blocked_no_behavior_validation": 4,
+    "flags_selected": [
+      {
+        "id": "lpi_screen",
+        "kind": "price_pattern",
+        "group": "vp",
+        "feature": "vp_n_lpi_screen_days",
+        "op": ">=",
+        "value": 1,
+        "n_flagged_train": 14,
+        "n_pos_flagged_train": 9,
+        "lift": 1.9493243243243243,
+        "coef": 0.8280406090722896,
+        "points": 48
+      },
+      {
+        "id": "impact_gt_10",
+        "kind": "behavior",
+        "group": "lq",
+        "feature": "lq_price_impact_buy",
+        "op": ">",
+        "value": 0.1,
+        "n_flagged_train": 39,
+        "n_pos_flagged_train": 3,
+        "lift": 0.2860909690177983,
+        "coef": -0.5827278357480842,
+        "points": -34
+      },
+      {
+        "id": "liquidity_lt_5k",
+        "kind": "behavior",
+        "group": "lq",
+        "feature": "lq_liquidity_usd",
+        "op": "<",
+        "value": 5000,
+        "n_flagged_train": 46,
+        "n_pos_flagged_train": 4,
+        "lift": 0.3119369369369369,
+        "coef": -0.9661512970013171,
+        "points": -56
+      },
+      {
+        "id": "ret_gt_100",
+        "kind": "price",
+        "group": "vp",
+        "feature": "vp_ret_total",
+        "op": ">",
+        "value": 1.0,
+        "n_flagged_train": 23,
+        "n_pos_flagged_train": 15,
+        "lift": 2.025945945945946,
+        "coef": 0.8822061279600423,
+        "points": 52
+      },
+      {
+        "id": "drawdown_ge_80",
+        "kind": "protective",
+        "group": "vp",
+        "feature": "vp_max_drawdown",
+        "op": ">=",
+        "value": 0.8,
+        "n_flagged_train": 44,
+        "n_pos_flagged_train": 9,
+        "lift": 0.6780258519388954,
+        "coef": -0.4980804481147809,
+        "points": -29
+      }
+    ],
+    "flags_flag_rates_validation": {
+      "lpi_screen": 5,
+      "impact_gt_10": 15,
+      "liquidity_lt_5k": 18,
+      "ret_gt_100": 12,
+      "drawdown_ge_80": 15
+    },
+    "group_c": {
+      "n": 33,
+      "full_card_scorable": false,
+      "note": "Bảng điểm đầy đủ cần cờ holder/liquidity/creator mà nhóm C không có: KHÔNG CHẤM ĐƯỢC. Số dưới đây là bản vp+tg riêng, chọn cờ chỉ trên train A+B.",
+      "vptg_flags": [
+        {
+          "id": "lpi_screen",
+          "kind": "price_pattern",
+          "n_flagged_train": 14,
+          "n_pos_flagged_train": 9,
+          "lift": 1.9493243243243243,
+          "coef": 0.8113669684242661,
+          "points": 42
+        },
+        {
+          "id": "ret_gt_100",
+          "kind": "price",
+          "n_flagged_train": 23,
+          "n_pos_flagged_train": 15,
+          "lift": 2.025945945945946,
+          "coef": 1.1199062900917807,
+          "points": 58
+        },
+        {
+          "id": "drawdown_ge_80",
+          "kind": "protective",
+          "n_flagged_train": 44,
+          "n_pos_flagged_train": 9,
+          "lift": 0.6780258519388954,
+          "coef": -0.5034106716269596,
+          "points": -26
+        }
+      ],
+      "vptg_cuts": {
+        "high_cut": 95.0,
+        "medium_cut": 25.0,
+        "f_high_oof": 0.0,
+        "f_medium_oof": 0.48295454545454547,
+        "degenerate_high": true,
+        "edge": {
+          "high": true,
+          "medium": false
+        }
+      },
+      "scored_with": "vp+tg",
+      "levels": {
+        "thấp": 32,
+        "trung bình": 1
+      },
+      "high": 0,
+      "reference_AB_validation_high": 0
+    }
+  },
+  "group_B": {
+    "validation": {
+      "n": 39,
+      "pos": 6,
+      "base_rate": 0.15384615384615385,
+      "pr_auc": {
+        "naive": {
+          "value": 0.3247863247863248,
+          "ci95": [
+            0.07692307692307693,
+            0.717948717948718
+          ]
+        },
+        "ret_continuous": {
+          "value": 0.7464285714285713,
+          "ci95": [
+            0.36775862068965515,
+            1.0
+          ]
+        },
+        "rule_v1": {
+          "value": 0.15384615384615385,
+          "ci95": [
+            0.05128205128205128,
+            0.28205128205128205
+          ]
+        },
+        "rule_v2": {
+          "value": 0.4358974358974359,
+          "ci95": [
+            0.07692307692307693,
+            0.8014277389277389
+          ]
+        },
+        "lr": {
+          "value": 0.7291666666666666,
+          "ci95": [
+            0.30532679738562096,
+            1.0
+          ]
+        },
+        "gb": {
+          "value": 0.85515873015873,
+          "ci95": [
+            0.5318501984126985,
+            1.0
+          ]
+        }
+      }
+    },
+    "train_oof": {
+      "n": 103,
+      "pos": 25,
+      "base_rate": 0.24271844660194175,
+      "pr_auc": {
+        "naive": {
+          "value": 0.27359223300970875,
+          "ci95": [
+            0.18444354548723482,
+            0.39728674199894726
+          ]
+        },
+        "ret_continuous": {
+          "value": 0.4421709509392514,
+          "ci95": [
+            0.2808613570912212,
+            0.660154985437792
+          ]
+        },
+        "rule_v1": {
+          "value": 0.2067575580978103,
+          "ci95": [
+            0.1382212546739689,
+            0.3190988060487226
+          ]
+        },
+        "rule_v2": {
+          "value": 0.30325412236091853,
+          "ci95": [
+            0.20101803946895286,
+            0.45808551842468553
+          ]
+        },
+        "lr": {
+          "value": 0.5967540336521929,
+          "ci95": [
+            0.4156076577150588,
+            0.8037734002866823
+          ]
+        },
+        "gb": {
+          "value": 0.5471862249965743,
+          "ci95": [
+            0.37116081811241664,
+            0.7417199571167468
+          ]
+        }
+      }
+    },
+    "note": "train: LR/GB/rule v2 dùng điểm out-of-fold; naive, ret_continuous, rule v1 không có tham số fit"
+  },
+  "label_sensitivity_silent": {
+    "silent_days": 14,
+    "by_split": {
+      "train": {
+        "n": 120,
+        "pos_main": 37,
+        "pos_variant": 41,
+        "flipped_neg_to_pos": 4,
+        "rate_main": 0.30833333333333335,
+        "rate_variant": 0.3416666666666667
+      },
+      "validation": {
+        "n": 48,
+        "pos_main": 11,
+        "pos_variant": 13,
+        "flipped_neg_to_pos": 2,
+        "rate_main": 0.22916666666666666,
+        "rate_variant": 0.2708333333333333
+      },
+      "A+B": {
+        "n": 168,
+        "pos_main": 48,
+        "pos_variant": 54,
+        "flipped_neg_to_pos": 6,
+        "rate_main": 0.2857142857142857,
+        "rate_variant": 0.32142857142857145
+      }
+    },
+    "by_chain": {
+      "base": {
+        "n": 24,
+        "pos_main": 7,
+        "pos_variant": 10,
+        "flipped_neg_to_pos": 3,
+        "rate_main": 0.2916666666666667,
+        "rate_variant": 0.4166666666666667
+      },
+      "ethereum": {
+        "n": 40,
+        "pos_main": 13,
+        "pos_variant": 13,
+        "flipped_neg_to_pos": 0,
+        "rate_main": 0.325,
+        "rate_variant": 0.325
+      },
+      "solana": {
+        "n": 104,
+        "pos_main": 28,
+        "pos_variant": 31,
+        "flipped_neg_to_pos": 3,
+        "rate_main": 0.2692307692307692,
+        "rate_variant": 0.2980769230769231
+      }
+    },
+    "by_group": {
+      "A": {
+        "n": 26,
+        "pos_main": 17,
+        "pos_variant": 17,
+        "flipped_neg_to_pos": 0,
+        "rate_main": 0.6538461538461539,
+        "rate_variant": 0.6538461538461539
+      },
+      "B": {
+        "n": 142,
+        "pos_main": 31,
+        "pos_variant": 37,
+        "flipped_neg_to_pos": 6,
+        "rate_main": 0.21830985915492956,
+        "rate_variant": 0.2605633802816901
+      }
+    },
+    "by_split_chain": {
+      "train/base": {
+        "n": 20,
+        "pos_main": 6,
+        "pos_variant": 8,
+        "flipped_neg_to_pos": 2,
+        "rate_main": 0.3,
+        "rate_variant": 0.4
+      },
+      "train/ethereum": {
+        "n": 32,
+        "pos_main": 12,
+        "pos_variant": 12,
+        "flipped_neg_to_pos": 0,
+        "rate_main": 0.375,
+        "rate_variant": 0.375
+      },
+      "train/solana": {
+        "n": 68,
+        "pos_main": 19,
+        "pos_variant": 21,
+        "flipped_neg_to_pos": 2,
+        "rate_main": 0.27941176470588236,
+        "rate_variant": 0.3088235294117647
+      },
+      "validation/base": {
+        "n": 4,
+        "pos_main": 1,
+        "pos_variant": 2,
+        "flipped_neg_to_pos": 1,
+        "rate_main": 0.25,
+        "rate_variant": 0.5
+      },
+      "validation/ethereum": {
+        "n": 8,
+        "pos_main": 1,
+        "pos_variant": 1,
+        "flipped_neg_to_pos": 0,
+        "rate_main": 0.125,
+        "rate_variant": 0.125
+      },
+      "validation/solana": {
+        "n": 36,
+        "pos_main": 9,
+        "pos_variant": 10,
+        "flipped_neg_to_pos": 1,
+        "rate_main": 0.25,
+        "rate_variant": 0.2777777777777778
+      }
+    },
+    "silent_ge_7_negatives": 30,
+    "silent_ge_21_negatives": 4,
+    "validation_scored_by_variant": {
+      "n": 48,
+      "pos": 13,
+      "base_rate": 0.2708333333333333,
+      "pr_auc": {
+        "naive": {
+          "value": 0.4391025641025641,
+          "ci95": [
+            0.22616071428571427,
+            0.6806451820238585
+          ]
+        },
+        "ret_continuous": {
+          "value": 0.7394861577553886,
+          "ci95": [
+            0.5100893585193825,
+            0.9119415509259258
+          ]
+        },
+        "rule_v1": {
+          "value": 0.22067307692307692,
+          "ci95": [
+            0.12901927437641725,
+            0.3520160830171039
+          ]
+        },
+        "rule_v2": {
+          "value": 0.49388111888111885,
+          "ci95": [
+            0.26699509419152273,
+            0.7449909771600948
+          ]
+        },
+        "lr": {
+          "value": 0.7712995337995339,
+          "ci95": [
+            0.5502981893514981,
+            0.936612953019203
+          ]
+        },
+        "gb": {
+          "value": 0.873962148962149,
+          "ci95": [
+            0.6929302641802643,
+            0.9794920634920633
+          ]
+        }
+      }
+    },
+    "validation_scored_by_main": {
+      "naive": 0.45454545454545453,
+      "ret_continuous": 0.8014054264054264,
+      "rule_v1": 0.1897727272727273,
+      "rule_v2": 0.5192837465564738,
+      "lr": 0.8186409550045914,
+      "gb": 0.8873556998556998
+    },
+    "refit_on_variant_train": {
+      "lr_pr_auc_val_variant_label": 0.727048390206285,
+      "gb_pr_auc_val_variant_label": 0.892785566923498,
+      "lr_pr_auc_val_main_label": 0.7772727272727272,
+      "note": "fit trên nhãn biến thể của train; ngưỡng/CV không chạy lại"
+    }
+  },
+  "group_c": {
+    "summary": {
+      "n": 33,
+      "n_with_label": 33,
+      "labelled_positive": 0,
+      "rule_vptg_high_cut": 10.0,
+      "naive_flagged": 1,
+      "rule_vptg_high": 8,
+      "lr_vptg_threshold": 0.33279682306759567,
+      "lr_vptg_high": 24,
+      "gb_vptg_threshold": 0.14061251479218587,
+      "gb_vptg_high": 30
+    },
+    "reference_AB_validation": {
+      "naive_flagged_validation": 12,
+      "n_validation": 48,
+      "rule_vptg_high_validation": 21,
+      "lr_vptg_high_validation": 15,
+      "lr_vptg_pr_auc_validation": 0.8948032961190856,
+      "gb_vptg_high_validation": 21,
+      "gb_vptg_pr_auc_validation": 0.885265611581401,
+      "rule_vptg_pr_auc_validation": 0.2056277056277056
+    },
+    "note": "C không dùng để train và không vào chỉ số chính; C chỉ có nhóm vp + tg."
+  }
+}

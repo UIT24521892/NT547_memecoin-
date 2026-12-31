@@ -37,7 +37,7 @@ from memecoin.collect.common import load_config, utc_now, write_csv, write_json 
 from memecoin.collect.evm import EvmReader  # noqa: E402
 from memecoin.collect.evm_onchain import cutoff_end_ts, fetch_creations  # noqa: E402
 from memecoin.collect.evm_swaps import load_pools  # noqa: E402
-from memecoin.collect.evm_wallets import first_activity, paged_rows, summarize_creator  # noqa: E402
+from memecoin.collect.evm_wallets import creator_tokentx, first_activity, fresh_verdict_determined, paged_rows, summarize_creator  # noqa: E402
 from memecoin.collect.http import CollectionError, HttpClient  # noqa: E402
 from memecoin.features.creator import creator_deploy_features  # noqa: E402
 from memecoin.features.fresh_wallet import (first_receipts, fresh_wallet_features, is_fresh,  # noqa: E402
@@ -48,11 +48,11 @@ DEPLOY_FIELDS = ["chain", "token_address", "split", "selected_group", "cutoff", 
                  "launcher_to", "launcher_method", "self_creation_ts", "n_direct_contracts", "n_direct_tokens_verified",
                  "n_launcher_calls", "self_in_tokentx", "n_other_tokens_le_cutoff", "n_other_contracts_le_cutoff",
                  "other_token_ts", "other_contract_ts", "txlist_rows", "txlist_complete", "tokentx_rows",
-                 "tokentx_complete", "after_cutoff_dropped", "end_block", "network_calls", "raw_refs"]
+                 "tokentx_complete", "after_cutoff_dropped", "end_block", "network_calls", "raw_refs", "tokentx_error"]
 FRESH_FIELDS = ["chain", "token_address", "split", "selected_group", "cutoff", "rank", "address", "balance_raw",
                 "share_of_supply", "first_activity_ts", "first_receipt_ts", "contract_creation_ts", "fresh_default"]
 ACTIVITY_FIELDS = ["chain", "address", "contract_creation_ts", "first_txlist_ts", "first_txlistinternal_ts",
-                   "first_tokentx_ts", "first_activity_ts", "notes", "calls", "raw_refs"]
+                   "first_tokentx_ts", "first_activity_ts", "notes", "calls", "raw_refs", "first_activity_incomplete"]
 
 
 def read_csv(path: Path) -> list[dict[str, Any]]:
@@ -81,7 +81,8 @@ def collect_creator(reader: EvmReader, pool: dict[str, Any], hist: dict[str, Any
         return dict(row, status="ok", creator_kind="contract", network_calls=reader.client.network_requests - before)
     end_block = reader.block_at(end_ts - 1)
     txs = paged_rows(reader, "txlist", creator, end_block, end_ts, page_size=args.page_size, max_pages=args.max_pages)
-    tts = paged_rows(reader, "tokentx", creator, end_block, end_ts, page_size=args.page_size, max_pages=args.max_pages)
+    tts, tokentx_error = creator_tokentx(reader, creator, end_block, end_ts, txs["complete"],
+                                         page_size=args.page_size, max_pages=args.max_pages)
     summary = summarize_creator(txs["rows"], tts["rows"], token, row["creation_tx"], end_ts)
     row.update({k: v for k, v in summary.items() if k not in ("other_token_ts", "other_contract_ts")})
     row.update(status="ok", creator_kind="eoa" if txs["complete"] else "high_activity", end_block=end_block,
@@ -92,7 +93,7 @@ def collect_creator(reader: EvmReader, pool: dict[str, Any], hist: dict[str, Any
                txlist_rows=len(txs["rows"]), txlist_complete=txs["complete"], tokentx_rows=len(tts["rows"]),
                tokentx_complete=tts["complete"], after_cutoff_dropped=txs["after_cutoff_dropped"] + tts["after_cutoff_dropped"],
                network_calls=reader.client.network_requests - before,
-               raw_refs=";".join(txs["raw_refs"] + tts["raw_refs"]))
+               raw_refs=";".join(txs["raw_refs"] + tts["raw_refs"]), tokentx_error=tokentx_error)
     return row
 
 
@@ -181,6 +182,12 @@ def main() -> None:
                 transfers = pd.read_csv(onchain / "tokens" / token / "transfers.csv", dtype=str)
                 receipts = first_receipts(transfers, cutoff)
                 supply = sum(int(v) for v in snap["balance_raw"])
+                # Ví thiếu một nguồn (first_activity_ts chỉ là cận trên): chỉ dùng khi đã chắc "không mới"
+                for address in top["address"]:
+                    act = activity[address]
+                    verdict = is_fresh(act["first_activity_ts"], receipts.get(address), cutoff, rule)
+                    if not fresh_verdict_determined(act, verdict):
+                        raise CollectionError(f"{address}: thiếu nguồn {act['notes']}, chưa chắc ví mới hay không")
                 for rank, address, balance in zip(top["rank"], top["address"], top["balance"]):
                     act = activity[address]
                     fresh_rows.append({"chain": args.chain, "token_address": token, "split": pool["split"],
@@ -212,7 +219,8 @@ def main() -> None:
             write_csv(out / "address_first_activity.csv",
                       [{"chain": args.chain, "address": a, "contract_creation_ts": ts,
                         **{k: (activity.get(a) or {}).get(k) for k in ("first_txlist_ts", "first_txlistinternal_ts",
-                                                                       "first_tokentx_ts", "first_activity_ts", "calls")},
+                                                                       "first_tokentx_ts", "first_activity_ts", "calls",
+                                                                       "first_activity_incomplete")},
                         "notes": ";".join((activity.get(a) or {}).get("notes", [])),
                         "raw_refs": ";".join((activity.get(a) or {}).get("raw_refs", []))}
                        for a, ts in sorted(creation_cache.items())], ACTIVITY_FIELDS)

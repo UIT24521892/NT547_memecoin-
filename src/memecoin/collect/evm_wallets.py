@@ -21,10 +21,14 @@ from .evm import EvmReader, as_int
 from .http import CollectionError
 
 FIRST_ACTIVITY_ACTIONS = ("txlist", "txlistinternal", "tokentx")
+# Giới hạn kỹ thuật của API Blockscout (không phải ngưỡng phân tích): page × offset ≤ 10.000.
+# Đo 2026-12-06: vượt thì trả status 0 "Result window is too large" (13 token creator > 10.000 giao dịch).
+BLOCKSCOUT_RESULT_WINDOW = 10_000
 
 
 def account_rows(reader: EvmReader, action: str, address: str, *, sort: str = "asc", page: int = 1,
-                 offset: int = 1, end_block: int | None = None) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+                 offset: int = 1, end_block: int | None = None, start_block: int = 0
+                 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Một trang của module `account` Blockscout (txlist / txlistinternal / tokentx). Trả (dòng, thông tin).
 
     "No transactions found" (status 0, result rỗng) là kết quả hợp lệ: ví chưa có bản ghi loại đó.
@@ -32,7 +36,7 @@ def account_rows(reader: EvmReader, action: str, address: str, *, sort: str = "a
     params: dict[str, Any] = {"module": "account", "action": action, "address": address.lower(), "sort": sort,
                               "page": page, "offset": offset, "apikey": reader.key}
     if end_block is not None:
-        params.update(startblock=0, endblock=end_block)
+        params.update(startblock=start_block, endblock=end_block)  # startblock=0 giữ nguyên khoá cache cũ
     response = reader.client.request("GET", reader.url, params=params)
     result = response.data.get("result")
     if not isinstance(result, list):
@@ -47,12 +51,25 @@ def first_activity(reader: EvmReader, address: str) -> dict[str, Any]:
     Ba nguồn vì ví mới có thể chỉ NHẬN token (không gửi giao dịch nào) hoặc chỉ nhận ETH qua giao dịch nội bộ.
     Blockscout trả status "2" cho `txlistinternal` khi còn khối chưa xử lý xong: ghi lại ở `notes`.
     Chưa xét NFT (ERC-721/1155): ví chỉ có lịch sử NFT sẽ bị coi là "mới" hơn thực tế (hạn chế đã biết).
+
+    Một nguồn lỗi (gặp 2026-12-06: `tokentx` của ví rất nhiều giao dịch bị Cloudflare HTTP 524) mà nguồn khác có
+    bản ghi: ghi `notes` "<nguồn>:error" và `first_activity_incomplete=True`; khi đó `first_activity_ts` chỉ là CẬN
+    TRÊN (nguồn thiếu chỉ có thể sớm hơn). Người gọi chỉ dùng được khi cận trên đã đủ kết luận "không mới"
+    (`fresh_verdict_determined`). Cả ba nguồn đều không có bản ghi mà có nguồn lỗi → ném lỗi như cũ.
     """
-    out: dict[str, Any] = {"address": address.lower(), "notes": [], "raw_refs": [], "calls": 0}
+    out: dict[str, Any] = {"address": address.lower(), "notes": [], "raw_refs": [], "calls": 0,
+                           "first_activity_incomplete": False}
+    errors: list[CollectionError] = []
     times = []
     for action in FIRST_ACTIVITY_ACTIONS:
-        rows, info = account_rows(reader, action, address, sort="asc", offset=1)
         out["calls"] += 1
+        try:
+            rows, info = account_rows(reader, action, address, sort="asc", offset=1)
+        except CollectionError as exc:
+            errors.append(exc)
+            out["notes"].append(f"{action}:error")
+            out[f"first_{action}_ts"] = None
+            continue
         out["raw_refs"].append(info["raw_ref"])
         if info["status"] not in ("0", "1"):
             out["notes"].append(f"{action}:status{info['status']}:{info['message'][:60]}")
@@ -61,35 +78,73 @@ def first_activity(reader: EvmReader, address: str) -> dict[str, Any]:
         out[f"first_{action}_ts"] = value
         if value is not None:
             times.append(value)
+    if errors and not times:
+        raise errors[0]
     out["first_activity_ts"] = min(times) if times else None
+    out["first_activity_incomplete"] = bool(errors)
     return out
 
 
-def paged_rows(reader: EvmReader, action: str, address: str, end_block: int, end_ts: int, *,
-               page_size: int, max_pages: int) -> dict[str, Any]:
-    """Mọi dòng `action` của địa chỉ tới `end_block`, sắp tăng dần, tối đa `max_pages` trang.
+def fresh_verdict_determined(act: dict[str, Any], verdict: bool | None) -> bool:
+    """Kết luận "mới/không mới" có chắc không khi `first_activity_ts` có thể chỉ là cận trên.
 
-    Dòng có `timeStamp` >= `end_ts` (sau cutoff) bị bỏ và đếm. Hết `max_pages` mà trang cuối vẫn đầy thì
-    `complete=False`: ví hoạt động quá nhiều, số đếm chỉ là cận dưới.
+    Đủ ba nguồn: luôn chắc. Thiếu nguồn: chỉ chắc khi đã là "không mới" (mốc thật chỉ có thể sớm hơn, càng
+    không mới); "mới" hoặc None thì chưa chắc.
     """
-    rows: list[dict[str, Any]] = []
+    return not act.get("first_activity_incomplete") or verdict is False
+
+
+def paged_rows(reader: EvmReader, action: str, address: str, end_block: int, end_ts: int, *,
+               page_size: int, max_pages: int, result_window: int = BLOCKSCOUT_RESULT_WINDOW) -> dict[str, Any]:
+    """Mọi dòng `action` của địa chỉ tới `end_block`, sắp tăng dần, tối đa `max_pages` × `page_size` dòng.
+
+    Dòng có `timeStamp` >= `end_ts` (sau cutoff) bị bỏ và đếm. Đủ `max_pages` × `page_size` dòng mà vẫn còn
+    thì `complete=False`: ví hoạt động quá nhiều, số đếm chỉ là cận dưới (docs/FEATURES.md: `high_activity`).
+
+    Blockscout chỉ cho `page × offset ≤ result_window` (10.000, gặp 2026-12-06). Khi trang kế tiếp vượt mức đó,
+    đọc tiếp bằng con trỏ block: `startblock` = block của dòng cuối, `page` = 1, và bỏ các dòng đã lấy thuộc
+    đúng block đó để đọc lại trọn block (không thiếu, không trùng). Cả cửa sổ nằm trong một block thì không
+    tiến được: báo lỗi thay vì lặp vô hạn.
+    """
+    raw: list[dict[str, Any]] = []
     refs: list[str] = []
-    after = calls = 0
+    calls, start, page = 0, 0, 1
     complete = False
-    for page in range(1, max_pages + 1):
+    while len(raw) < max_pages * page_size:
+        if page * page_size > result_window:
+            last = as_int(raw[-1]["blockNumber"])
+            if last == start:
+                raise CollectionError(f"Blockscout {action} {address}: hơn {result_window} dòng trong block {last}")
+            raw = [row for row in raw if as_int(row["blockNumber"]) < last]
+            start, page = last, 1
         batch, info = account_rows(reader, action, address, sort="asc", page=page, offset=page_size,
-                                   end_block=end_block)
+                                   end_block=end_block, start_block=start)
         calls += 1
+        page += 1
         refs.append(info["raw_ref"])
-        for row in batch:
-            if as_int(row.get("timeStamp") or 0) >= end_ts:
-                after += 1
-            else:
-                rows.append(row)
+        raw.extend(batch)
         if len(batch) < page_size:
             complete = True
             break
-    return {"rows": rows, "complete": complete, "calls": calls, "after_cutoff_dropped": after, "raw_refs": refs}
+    rows = [row for row in raw if as_int(row.get("timeStamp") or 0) < end_ts]
+    return {"rows": rows, "complete": complete, "calls": calls, "after_cutoff_dropped": len(raw) - len(rows),
+            "raw_refs": refs}
+
+
+def creator_tokentx(reader: EvmReader, creator: str, end_block: int, end_ts: int, txlist_complete: bool, *,
+                    page_size: int, max_pages: int) -> tuple[dict[str, Any], str]:
+    """`tokentx` của creator; trả (kết quả như `paged_rows`, lỗi hoặc "").
+
+    Gặp 2026-12-06: `tokentx` của vài creator Base luôn trả HTTP 500 tại một bản ghi cố định (kể cả trang 1 dòng).
+    Khi `txlist` đã vượt trần (creator `high_activity`), số token khác không được đếm nên `tokentx` không ảnh hưởng
+    feature: ghi lỗi và trả rỗng. Creator có `txlist` đủ thì `tokentx` cần cho số token xác minh → vẫn ném lỗi.
+    """
+    try:
+        return paged_rows(reader, "tokentx", creator, end_block, end_ts, page_size=page_size, max_pages=max_pages), ""
+    except CollectionError as exc:
+        if txlist_complete:
+            raise
+        return {"rows": [], "complete": False, "calls": 0, "after_cutoff_dropped": 0, "raw_refs": []}, str(exc)[:200]
 
 
 def _selector(tx: dict[str, Any]) -> str:

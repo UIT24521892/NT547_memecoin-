@@ -1,0 +1,15 @@
+chain,split,group,tokens,candles,flagged_days,tokens_flagged,verifiable_days,confirmed_days,missed_by_gap
+base,train,B,22,176,2,2,2,0,0
+base,train,C,5,133,0,0,0,0,0
+base,validation,B,4,32,0,0,0,0,0
+ethereum,train,A,4,31,3,2,3,0,1
+ethereum,train,B,29,230,5,3,5,0,0
+ethereum,train,C,9,290,0,0,0,0,0
+ethereum,validation,B,8,64,0,0,0,0,0
+ethereum,validation,C,5,457,0,0,0,0,0
+solana,train,A,14,112,3,3,3,0,0
+solana,train,B,54,432,5,5,5,0,0
+solana,train,C,9,313,0,0,0,0,0
+solana,validation,A,9,72,4,4,4,0,1
+solana,validation,B,27,216,1,1,1,0,0
+solana,validation,C,5,420,0,0,0,0,0

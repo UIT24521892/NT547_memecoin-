@@ -21,7 +21,7 @@ BASE = ROOT / "data/interim/collector_check"
 
 def main() -> int:
     if not (BASE / "ohlcv_online/report.json").exists():
-        print("Chưa có dữ liệu kiểm thử trên máy. Chạy bước online trong docs/COLLECTOR_RUNBOOK.md trước.")
+        print("Chưa có dữ liệu kiểm thử trên máy. Chạy `scripts/collect.py` (có mạng) trước.")
         return 2
     cases = [
         ("smoke", ["resolve-smoke"]),

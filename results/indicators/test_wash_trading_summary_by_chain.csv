@@ -1,0 +1,5 @@
+chain,pools,pools_with_swaps,screened_days,flagged_days,tokens_with_flag,verifiable_flagged_days,event_days,event_tokens,zero_risk_days,circular_days,coordinated_days,event_makers
+base,5,5,40,1,1,1,1,1,0,1,0,10
+ethereum,37,37,295,2,2,2,1,1,0,1,0,2
+solana,51,51,408,4,4,4,3,3,3,1,0,4
+all,93,93,743,7,7,7,5,5,3,3,0,16

@@ -1,0 +1,28 @@
+{
+  "frozen_at": "2026-12-10T15:11:16.142157+00:00",
+  "files": {
+    "docs/TEST_PROTOCOL.md": "5a44d06f50f785766c4fd6c984c31a62d8ea0d2c7096d66b0150aec0ad5296ad",
+    "scripts/run_test_once.py": "d287ec76b47eb510bcef49a70bf20e1088acb0a55346f219b642ea57ee692778",
+    "scripts/run_model.py": "c396e7e67168f3d636fa28dd51d3e9145f27fbc471841dd8f4fb35ab5ea82ba2",
+    "src/memecoin/model/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "src/memecoin/model/baselines.py": "cad30d0adfc388a20063824cd5aedf6c87ebc53fc4ebd5e5c1c5a97e42e07d2c",
+    "src/memecoin/model/group_c.py": "f1ed8c8f165a9e2527c08fbbc223a1635389271cc43df23ab3058a1ca30cd003",
+    "src/memecoin/model/labels.py": "64594ec8c6a15f30529ebdd785e38fd3c823e0a2d79f9c7d3222258591d0b634",
+    "src/memecoin/model/rule_score.py": "43579b39ce1dbe3b683c96693df001835985e7ad4a23d1e29e07268f14c2153a",
+    "src/memecoin/model/rule_score_v2.py": "ecb53e00f2cf276ced85aff872f9e9d97f271aa3be97bcadd12d16606bf0e906",
+    "src/memecoin/model/sampling.py": "61fb9afaab6f080f2e5d1c71857aa8abea812a06a7922505240b2f8a2536ccf7",
+    "src/memecoin/model/train_eval.py": "46868f13bc93e483b86667aaa3d9e850a11aee90d255807383c2a5297cbbcff1",
+    "src/memecoin/indicators/rugpull.py": "a06027574aedc6912ad1330aab06f53ca070f3d8eb2f9d3fd03039fb56031703",
+    "configs/thresholds.yaml": "c280485c8745f2c3b0ab843009323932d45c8369f58560ec8871335f65d01b7b",
+    "configs/split.yaml": "fc566bb77b6658f9d986ca6f7600af8a9e705c8b88a3d2c9f89396ee60398852",
+    "data/processed/features/features.csv": "bb47651b6cf3d08f580a7d747a728bb76defb0c7a0fd37c0a5fecf27471026cb",
+    "data/processed/test_run/features_test/features.csv": "97f808ff97d400b7fa1a288d40eb819b3183b24cbc995c51c77f1216ce9592c5",
+    "data/interim/task2/screening/ethereum/ohlcv_day.csv": "aa6aad7d51ef3e827c2ed980c935e42562fed332a613c79821026796bf464f7d",
+    "data/interim/task2/screening/base/ohlcv_day.csv": "4d5b3525f8e61966c8938ac9f3824bb059c237abd7a7ebd3f39dbad1e52a609c",
+    "data/interim/task2/screening/solana/ohlcv_day.csv": "7c7f0d070c574e02943936ab83d065b2a70d91de84b5709cdafb7b7cca53b9c8",
+    "data/interim/task2/screening/group_c/ohlcv_day.csv": "4be48561d993cbb14587b1e6804d5dd9e7f0f97ff096b54621e1f57f140a56af",
+    "data/interim/ohlcv_sample/round2/ohlcv.csv": "9c0f882c893261bebdcc00b1aa8421d1f0d4c55fbb2088695d26db197b0f1cde",
+    "data/interim/ohlcv_sample/round2/coverage.json": "0e1c21385eb32ceb8ad18d4cccb043d067d48b5b46a4c929a1f3675444c41a0f",
+    "data/interim/indicators/rug_pull/tokens.csv": "3c11a0b975edcf3e1f4518e18ed3df7531cadc4da00be42b437a0b1315e6c4f9"
+  }
+}
