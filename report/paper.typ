@@ -1,5 +1,5 @@
 // Biên dịch bằng Typst 0.15.1. Khổ Letter, hai cột 240 pt, khoảng cách 24 pt.
-#let authors = ("Anh Trường", "Trung Đào", "Trung Xuân")
+#let authors = ("Hồ Lê Anh Trường", "Nguyễn Xuân Trung", "Đào Xuân Trung")
 #let affiliation = "University of Information Technology, VNU-HCM"
 #let title = "Early Trading Signals and Price Collapses in New Token Pools"
 #let subtitle = "Replicating Meme Coin Manipulation Indicators on Base, Ethereum, and Solana"

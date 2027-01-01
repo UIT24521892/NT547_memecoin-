@@ -6,9 +6,9 @@
 
 | Thành viên | MSSV |
 |---|---|
-| Anh Trường | 24521892 |
-| Trung Đào | 24521888 |
-| Trung Xuân | 24521875 |
+| Hồ Lê Anh Trường | 24521892 |
+| Nguyễn Xuân Trung | 24521888 |
+| Đào Xuân Trung | 24521875 |
 
 **Báo cáo:** [report/paper.pdf](report/paper.pdf) (tiếng Anh, 11 trang), *Early Trading Signals and Price Collapses in New Token Pools: Replicating Meme Coin Manipulation Indicators on Base, Ethereum, and Solana*.
 
